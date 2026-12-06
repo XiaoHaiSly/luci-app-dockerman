@@ -10,6 +10,8 @@ config globals 'globals'
 	option data_root '/opt/docker/'
 #	option log_driver 'local'
 	option log_level 'warn'
+	# Docker's nftables firewall backend (needs no iptables). Setting this to '0'
+	# makes dockerd fall back to iptables, which then must be installed (iptables-nft).
 	option nftables '1'
 #	list hosts 'unix:///var/run/docker.sock'
 #	option bip '172.18.0.1/24'

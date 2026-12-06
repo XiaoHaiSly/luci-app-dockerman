@@ -1,35 +1,43 @@
 #!/bin/sh
 
-. $IPKG_INSTROOT/lib/functions.sh
-
-[ -x "$(command -v dockerd)" ] && chmod +x /etc/init.d/dockerman && /etc/init.d/dockerman enable >/dev/null 2>&1
-rm -fr /tmp/luci-indexcache /tmp/luci-modulecache >/dev/null 2>&1
+# Only fill in what is missing; never overwrite what the user has configured.
 touch /etc/config/dockerd
-ls /etc/rc.d/*dockerd &> /dev/null && uci -q set dockerd.globals.auto_start="1" || uci -q set dockerd.globals.auto_start="0"
-uci -q batch <<-EOF >/dev/null
-	set uhttpd.main.script_timeout="3600"
-	commit uhttpd
-	set dockerd.dockerman=dockerman
-	set dockerd.dockerman.socket_path='/var/run/docker.sock'
-	set dockerd.dockerman.status_path='/tmp/.docker_action_status'
-	set dockerd.dockerman.debug='false'
-	set dockerd.dockerman.debug_path='/tmp/.docker_debug'
-	set dockerd.dockerman.remote_endpoint='0'
 
-	del_list dockerd.dockerman.ac_allowed_interface='br-lan'
-	add_list dockerd.dockerman.ac_allowed_interface='br-lan'
+uci -q get dockerd.dockerman >/dev/null || uci -q set dockerd.dockerman=dockerman
 
-	commit dockerd
-EOF
-# remove dockerd firewall
-config_load dockerd
-remove_firewall(){
-	cfg=${1}
-	uci_remove dockerd ${1}
+set_default() {
+	uci -q get "dockerd.dockerman.$1" >/dev/null || uci -q set "dockerd.dockerman.$1=$2"
 }
-config_foreach remove_firewall firewall
-# Convert ac_allowed_container to ac_allowed_ports
-(sleep 30s && /etc/init.d/dockerman convert;/etc/init.d/dockerman restart) &
 
-/etc/init.d/dockerd restart &
+set_default socket_path '/var/run/docker.sock'
+set_default status_path '/tmp/.docker_action_status'
+set_default debug 'false'
+set_default debug_path '/tmp/.docker_debug'
+set_default remote_endpoint '0'
+
+# Reflect the real autostart state of dockerd in the LuCI "Auto start" flag
+if ls /etc/rc.d/S*dockerd >/dev/null 2>&1; then
+	uci -q set dockerd.globals.auto_start='1'
+else
+	uci -q set dockerd.globals.auto_start='0'
+fi
+
+# Firewalling is left to dockerd and fw4. Drop leftovers of the old
+# dockerman access-control layer (init script, nft table, UCI options).
+rm -f /etc/rc.d/*dockerman
+command -v nft >/dev/null 2>&1 && nft delete table inet dockerman >/dev/null 2>&1
+uci -q delete dockerd.dockerman.ac_allowed_interface
+uci -q delete dockerd.dockerman.ac_allowed_ports
+uci -q delete dockerd.dockerman.ac_allowed_container
+
+uci -q commit dockerd
+
+# Image pulls etc. run as long CGI requests: make sure uhttpd allows them
+cur="$(uci -q get uhttpd.main.script_timeout)"
+if ! [ "${cur:-0}" -ge 3600 ] 2>/dev/null; then
+	uci -q set uhttpd.main.script_timeout='3600'
+	uci -q commit uhttpd
+fi
+
+rm -fr /tmp/luci-indexcache /tmp/luci-modulecache >/dev/null 2>&1
 exit 0

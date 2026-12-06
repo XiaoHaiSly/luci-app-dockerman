@@ -61,7 +61,6 @@ if nixio.fs.access("/usr/bin/dockerd") and not uci:get_bool("dockerd", "dockerma
 			docker:append_status("Docker daemon: starting")
 			luci.util.exec("/etc/init.d/dockerd start")
 			luci.util.exec("sleep 5")
-			luci.util.exec("/etc/init.d/dockerman start")
 
 		else
 			docker:append_status("Docker daemon: stopping")
@@ -81,7 +80,6 @@ if nixio.fs.access("/usr/bin/dockerd") and not uci:get_bool("dockerd", "dockerma
 		docker:append_status("Docker daemon: restarting")
 		luci.util.exec("/etc/init.d/dockerd restart")
 		luci.util.exec("sleep 5")
-		luci.util.exec("/etc/init.d/dockerman start")
 		docker:clear_status()
 		luci.http.redirect(luci.dispatcher.build_url("admin/docker/overview"))
 	end
