@@ -22,6 +22,9 @@
 		"action": {
 			"type": "view",
 			"path": "dockerman/overview"
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	},
 
@@ -31,6 +34,9 @@
 		"action": {
 			"type": "view",
 			"path": "dockerman/configuration"
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	},
 
@@ -38,6 +44,9 @@
 		"action": {
 			"type": "alias",
 			"path": "admin/docker/containers"
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	},
 
@@ -50,6 +59,9 @@
 		"auth": {
 			"methods": [ "cookie:sysauth_https", "cookie:sysauth_http" ],
 			"login": true
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	},
 
@@ -62,6 +74,9 @@
 		"auth": {
 			"methods": [ "cookie:sysauth_https", "cookie:sysauth_http" ],
 			"login": true
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	},
 
@@ -74,6 +89,9 @@
 		"auth": {
 			"methods": [ "cookie:sysauth_https", "cookie:sysauth_http" ],
 			"login": true
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	},
 
@@ -82,6 +100,9 @@
 		"action": {
 			"type": "view",
 			"path": "dockerman/container"
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	},
 
@@ -91,6 +112,9 @@
 		"action": {
 			"type": "view",
 			"path": "dockerman/containers"
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	},
 
@@ -104,6 +128,9 @@
 		"auth": {
 			"methods": [ "cookie:sysauth_https", "cookie:sysauth_http" ],
 			"login": true
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	},
 
@@ -111,6 +138,9 @@
 		"action": {
 			"type": "alias",
 			"path": "admin/docker/containers"
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	},
 
@@ -119,6 +149,9 @@
 		"action": {
 			"type": "view",
 			"path": "dockerman/container_new"
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	},
 
@@ -132,6 +165,9 @@
 		"auth": {
 			"methods": [ "cookie:sysauth_https", "cookie:sysauth_http" ],
 			"login": true
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	},
 
@@ -145,6 +181,9 @@
 		"auth": {
 			"methods": [ "cookie:sysauth_https", "cookie:sysauth_http" ],
 			"login": true
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	},
 
@@ -157,6 +196,9 @@
 		"auth": {
 			"methods": [ "cookie:sysauth_https", "cookie:sysauth_http" ],
 			"login": true
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	},
 
@@ -170,6 +212,9 @@
 		"auth": {
 			"methods": [ "cookie:sysauth_https", "cookie:sysauth_http" ],
 			"login": true
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	},
 
@@ -183,6 +228,9 @@
 		"auth": {
 			"methods": [ "cookie:sysauth_https", "cookie:sysauth_http" ],
 			"login": true
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	},
 
@@ -205,6 +253,9 @@
 		"auth": {
 			"methods": [ "cookie:sysauth_https", "cookie:sysauth_http" ],
 			"login": true
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	},
 
@@ -218,6 +269,9 @@
 		"auth": {
 			"methods": [ "cookie:sysauth_https", "cookie:sysauth_http" ],
 			"login": true
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	},
 
@@ -225,6 +279,9 @@
 		"action": {
 			"type": "alias",
 			"path": "admin/docker/images"
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	},
 
@@ -233,6 +290,9 @@
 		"action": {
 			"type": "view",
 			"path": "dockerman/network"
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	},
 
@@ -242,6 +302,9 @@
 		"action": {
 			"type": "view",
 			"path": "dockerman/networks"
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	},
 
@@ -255,6 +318,9 @@
 		"auth": {
 			"methods": [ "cookie:sysauth_https", "cookie:sysauth_http" ],
 			"login": true
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	},
 
@@ -263,6 +329,9 @@
 		"action": {
 			"type": "view",
 			"path": "dockerman/network_new"
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	},
 
@@ -270,6 +339,9 @@
 		"action": {
 			"type": "alias",
 			"path": "admin/docker/networks"
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	},
 
@@ -279,6 +351,9 @@
 		"action": {
 			"type": "view",
 			"path": "dockerman/volumes"
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	},
 
@@ -292,6 +367,9 @@
 		"auth": {
 			"methods": [ "cookie:sysauth_https", "cookie:sysauth_http" ],
 			"login": true
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	},
 
@@ -305,6 +383,9 @@
 		"auth": {
 			"methods": [ "cookie:sysauth_https", "cookie:sysauth_http" ],
 			"login": true
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	},
 
@@ -314,6 +395,9 @@
 		"action": {
 			"type": "view",
 			"path": "dockerman/events"
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
 		}
 	}
 }
