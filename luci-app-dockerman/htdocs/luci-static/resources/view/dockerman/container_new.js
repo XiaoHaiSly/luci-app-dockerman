@@ -577,7 +577,7 @@ return dm2.dv.extend({
 									}
 									view.map.data.set('json', 'container', 'volume', updatedVolumes);
 
-									return view.map.render();
+									return view.map.parse().catch(() => {}).then(() => view.map.render());
 								})
 							}, [isEdit ? _('Update') : _('Add')])
 						])
@@ -608,7 +608,7 @@ return dm2.dv.extend({
 							const currentVolumes = view.map.data.get('json', 'container', 'volume') || [];
 							const updatedVolumes = currentVolumes.filter((_, i) => i !== idx);
 							view.map.data.set('json', 'container', 'volume', updatedVolumes);
-							return view.map.render();
+							return view.map.parse().catch(() => {}).then(() => view.map.render());
 						})
 					}, ['✕'])
 				])) : [E('div', { 'style': 'padding: 5px; color: #999;' }, _('No volumes available'))]),
