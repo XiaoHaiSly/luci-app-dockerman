@@ -1,14 +1,14 @@
 msgid ""
 msgstr ""
-"PO-Revision-Date: 2026-10-01 12:16+0000\n"
-"Last-Translator: Franco Castillo <castillofrancodamian@gmail.com>\n"
+"PO-Revision-Date: 2026-12-08 14:22+0000\n"
+"Last-Translator: apemay <apemay@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Spanish <https://hosted.weblate.org/projects/openwrt/"
 "luciapplicationsdockerman/es/>\n"
 "Language: es\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
-"X-Generator: Weblate 2026.10.dev0\n"
+"X-Generator: Weblate 2026.12.2.dev0\n"
 
 #: applications/luci-app-dockerman/htdocs/luci-static/resources/view/dockerman/container_new.js:505
 msgid "/mnt/path"
@@ -615,7 +615,7 @@ msgstr "Dockerman JS"
 
 #: applications/luci-app-dockerman/htdocs/luci-static/resources/view/dockerman/container.js:953
 msgid "Download"
-msgstr "Descargar"
+msgstr "Descarga"
 
 #: applications/luci-app-dockerman/htdocs/luci-static/resources/view/dockerman/images.js:276
 msgid "Download a valid remote image tar."
@@ -1438,7 +1438,7 @@ msgstr "Red superpuesta"
 
 #: applications/luci-app-dockerman/root/usr/share/luci/menu.d/luci-app-dockerman.json:19
 msgid "Overview"
-msgstr "Vista general"
+msgstr "Resumen"
 
 #: applications/luci-app-dockerman/htdocs/luci-static/resources/view/dockerman/container.js:847
 msgid "PID"
@@ -1586,7 +1586,7 @@ msgstr "Publique el/los puerto/s del contenedor en el host"
 
 #: applications/luci-app-dockerman/htdocs/luci-static/resources/dockerman/common.js:361
 msgid "Pull"
-msgstr "Obtener"
+msgstr "Solicitar"
 
 #: applications/luci-app-dockerman/htdocs/luci-static/resources/dockerman/common.js:362
 msgid "Push"
@@ -1631,7 +1631,7 @@ msgstr "Espejos de registro"
 #: applications/luci-app-dockerman/htdocs/luci-static/resources/view/dockerman/container.js:424
 #: applications/luci-app-dockerman/htdocs/luci-static/resources/view/dockerman/container.js:1813
 msgid "Remove"
-msgstr "Eliminar"
+msgstr "Quitar"
 
 #: applications/luci-app-dockerman/htdocs/luci-static/resources/view/dockerman/container.js:1820
 msgid "Remove container?"
@@ -1689,7 +1689,7 @@ msgstr "Ejecutar comando"
 #: applications/luci-app-dockerman/htdocs/luci-static/resources/view/dockerman/containers.js:84
 #: applications/luci-app-dockerman/htdocs/luci-static/resources/view/dockerman/containers.js:141
 msgid "Running"
-msgstr "Ejecutándose"
+msgstr "En ejecución"
 
 #: applications/luci-app-dockerman/htdocs/luci-static/resources/view/dockerman/container.js:833
 msgid "Running Processes"
@@ -1932,7 +1932,7 @@ msgstr ""
 
 #: applications/luci-app-dockerman/htdocs/luci-static/resources/view/dockerman/events.js:249
 msgid "Time"
-msgstr "Tiempo"
+msgstr "Hora"
 
 #: applications/luci-app-dockerman/htdocs/luci-static/resources/view/dockerman/container_new.js:376
 msgid "Tmpfs"
@@ -1955,9 +1955,8 @@ msgid "Token"
 msgstr "Token"
 
 #: applications/luci-app-dockerman/htdocs/luci-static/resources/view/dockerman/configuration.js:107
-msgid "Tokes and Passwords are not encrypted in the uci configuration."
-msgstr ""
-"Los tokens y las contraseñas no están cifrados en la configuración de UCI."
+msgid "Tokens and Passwords are not encrypted in the uci configuration."
+msgstr "Los tokens y las contraseñas no se cifran en la configuración de UCI."
 
 #: applications/luci-app-dockerman/htdocs/luci-static/resources/view/dockerman/containers.js:82
 #: applications/luci-app-dockerman/htdocs/luci-static/resources/view/dockerman/containers.js:139
@@ -2030,7 +2029,7 @@ msgstr "Actualizado"
 #: applications/luci-app-dockerman/htdocs/luci-static/resources/dockerman/common.js:428
 #: applications/luci-app-dockerman/htdocs/luci-static/resources/view/dockerman/container.js:948
 msgid "Upload"
-msgstr "Cargar"
+msgstr "Subida"
 
 #: applications/luci-app-dockerman/htdocs/luci-static/resources/view/dockerman/container.js:1610
 msgid "Uploading file to container…"
@@ -2357,6 +2356,10 @@ msgstr "nombre del volumen"
 #: applications/luci-app-dockerman/htdocs/luci-static/resources/view/dockerman/container_new.js:991
 msgid "with warnings"
 msgstr "con advertencias"
+
+#~ msgid "Tokes and Passwords are not encrypted in the uci configuration."
+#~ msgstr ""
+#~ "Los tokens y las contraseñas no están cifrados en la configuración de UCI."
 
 #~ msgid "IP Address (optional):"
 #~ msgstr "Dirección IP (opcional):"
