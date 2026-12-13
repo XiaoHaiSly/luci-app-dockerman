@@ -109,43 +109,22 @@ return dm2.dv.extend({
 		if (!docker_ep || docker_ep.length === 0 || docker_ep.map(e => e.includes('.sock')).filter(Boolean).length == 1)
 			isLocal = true;
 
-		if (info_response?.code !== 200) {
-			const mainContainer = E('div', { 'class': 'cbi-map' });
-			mainContainer.appendChild(E('h2', { 'class': 'section-title' }, [_('Docker - Overview')]));
-			mainContainer.appendChild(E('div', { 'class': 'cbi-map-descr' }, [
-				_('An overview with the relevant data is displayed here with which the LuCI docker client is connected.'),
-			]));
-			mainContainer.appendChild(E('div', { 'class': 'cbi-section-node' }, [
-				E('div', { 'class': 'cbi-value' }, [
-					E('p', { 'class': 'spinning' }, _('Docker daemon is not running.')),
-					E('p', { 'style': 'font-family: monospace; color: #888; margin-left: 1.5em;'}, info_response?.body?.message)
-				])
-			]));
+		const offline = info_response?.code !== 200;
 
-			if (isLocal) {
-				mainContainer.appendChild(E('div', { 'class': 'cbi-section' }, [
-					E('div', { 'style': 'display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 10px;' }, [
-						E('button', {
-							'class': 'btn cbi-button-action positive',
-							'click': () => this.handleAction('dockerd', 'start').then(() => {
-								L.ui.showModal(_('Starting daemon...'), [
-									E('p', { 'class': 'spinning' }, _('The page will be reloaded in 5 seconds.'))
-								]);
-								setTimeout(() => window.location.reload(), 5000);
-							})
-						}, _('Start', 'daemon start action')),
-					])
-				]));
-			}
-			return mainContainer;
+		// failed calls carry an error object instead of a list
+		if (offline)
+			container_list = image_list = network_list = [];
+
+		if (offline) {
+			version_body.push({ entry: _('Version'), value: '-' });
+		} else {
+			this.parseHeaders(version_response.headers, version_headers);
+			this.parseBody(version_response.body, version_body);
+			this.parseBody(info_response.body, info_body);
 		}
-
-		this.parseHeaders(version_response.headers, version_headers);
-		this.parseBody(version_response.body, version_body);
-		this.parseBody(info_response.body, info_body);
 		// this.parseBody(df_response.body, df_body);
 		const view = this;
-		const info = info_response.body;
+		const info = offline ? {} : info_response.body;
 
 		this.concount = info?.Containers || 0;
 		this.conactivecount = info?.ContainersRunning || 0;
@@ -161,7 +140,7 @@ return dm2.dv.extend({
 		this.volcount = volume_list?.Volumes?.length;
 		this.volactivecount = getVolumesInUseByContainers(container_list)?.size || 0;
 
-		this.freespace = isLocal ? mounts.find(m => m.mount === info?.DockerRootDir)?.avail || 0 : 0;
+		this.freespace = isLocal && !offline ? mounts.find(m => m.mount === info?.DockerRootDir)?.avail || 0 : 0;
 		if (isLocal && this.freespace !== 0)
 			this.freespace = '(' + '%1024.2mB'.format(this.freespace) + ' ' + _('Available') + ')';
 
@@ -173,6 +152,9 @@ return dm2.dv.extend({
 			_('An overview with the relevant data is displayed here with which the LuCI docker client is connected.')
 		]));
 
+		if (offline)
+			mainContainer.appendChild(this.offlineNotice(info_response?.body?.message));
+
 		if (isLocal)
 			mainContainer.appendChild(E('div', { 'class': 'cbi-section' }, [
 				E('div', { 'style': 'display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 10px;' }, [
@@ -182,7 +164,14 @@ return dm2.dv.extend({
 						]);
 						setTimeout(() => window.location.reload(), 10000);
 					}) }, _('Restart', 'daemon restart action')),
-					E('button', { 'class': 'btn cbi-button-action cbi-button-remove', 'click': () => this.handleAction('dockerd', 'stop').then(() => {
+					offline
+						? E('button', { 'class': 'btn cbi-button-action positive', 'click': () => this.handleAction('dockerd', 'start').then(() => {
+							L.ui.showModal(_('Starting daemon...'), [
+								E('p', { 'class': 'spinning' }, _('The page will be reloaded in 5 seconds.'))
+							]);
+							setTimeout(() => window.location.reload(), 5000);
+						}) }, _('Start', 'daemon start action'))
+						: E('button', { 'class': 'btn cbi-button-action cbi-button-remove', 'click': () => this.handleAction('dockerd', 'stop').then(() => {
 						L.ui.showModal(_('Stopping daemon...'), [
 							E('p', { 'class': 'spinning' }, _('The page will be reloaded in 5 seconds.'))
 						]);
@@ -191,7 +180,15 @@ return dm2.dv.extend({
 				])
 			]));
 
-		const info_data = {
+		const info_data = offline ? {
+			[_('Docker Version')]: '-',
+			[_('Api Version')]: '-',
+			[_('CPUs')]: '-',
+			[_('Total Memory')]: '-',
+			[_('Docker Root Dir')]: '-',
+			[_('Index Server Address')]: '-',
+			[_('Registry Mirrors')]: '-',
+		} : {
 			[_('Docker Version')]: version_response.body.Version,
 			[_('Api Version')]: version_response.body.ApiVersion,
 			[_('CPUs')]: info_response.body.NCPU,
@@ -221,44 +218,44 @@ return dm2.dv.extend({
 		s_version.option(form.DummyValue, 'value', _('Value'));
 
 		const statusContainer = E('div', { style: 'display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 15px; margin-bottom: 20px;' }, [
-			this.overviewBadge(`${this.dockerman_url}/containers`,
+			this.overviewBadge(offline ? null : `${this.dockerman_url}/containers`,
 				E('img', {
 					src: L.resource('dockerman/containers.svg'),
 					style: 'width: 80px; height: 80px;'
 				}, []),
 				_('Containers'),
 				_('Total: '),
-				view.concount,
+				offline ? '-' : view.concount,
 				_('Running: '),
-				view.conactivecount),
-			this.overviewBadge(`${this.dockerman_url}/images`,
+				offline ? '-' : view.conactivecount),
+			this.overviewBadge(offline ? null : `${this.dockerman_url}/images`,
 				E('img', {
 					src: L.resource('dockerman/images.svg'),
 					style: 'width: 80px; height: 80px;'
 				}, []),
 				_('Images'),
 				_('Total: '),
-				view.imgcount,
+				offline ? '-' : view.imgcount,
 				view.imgactivecount ? _('In Use: ') : '',
 				view.imgactivecount ? view.imgactivecount : ''),
-			this.overviewBadge(`${this.dockerman_url}/networks`,
+			this.overviewBadge(offline ? null : `${this.dockerman_url}/networks`,
 				E('img', {
 					src: L.resource('dockerman/networks.svg'),
 					style: 'width: 80px; height: 80px;'
 				}, []),
 				_('Networks'),
 				_('Total: '),
-				view.netcount,
+				offline ? '-' : view.netcount,
 				view.netactivecount ? _('In Use: ') : '',
 				view.netactivecount ? view.netactivecount : ''),
-			this.overviewBadge(`${this.dockerman_url}/volumes`,
+			this.overviewBadge(offline ? null : `${this.dockerman_url}/volumes`,
 				E('img', {
 					src: L.resource('dockerman/volumes.svg'),
 					style: 'width: 80px; height: 80px;'
 				}, []),
 				_('Volumes'),
 				_('Total: '),
-				view.volcount,
+				offline ? '-' : view.volcount,
 				view.volactivecount ? _('In Use: ') : '',
 				view.volactivecount ? view.volactivecount : ''),
 		]);
@@ -272,7 +269,7 @@ return dm2.dv.extend({
 	},
 
 	overviewBadge(url, resource_div, caption, total_caption, total_count, active_caption, active_count) {
-		return E('a', { href: url, style: 'text-decoration: none; cursor: pointer;', title: _('Go to relevant configuration page') }, [
+		return E('a', { href: url, style: url ? 'text-decoration: none; cursor: pointer;' : 'text-decoration: none; opacity: 0.5;', title: url ? _('Go to relevant configuration page') : '' }, [
 				E('div', { style: 'border: 1px solid #ddd; border-radius: 5px; padding: 15px; min-height: 120px; display: flex; align-items: center;' }, [
 					E('div', { style: 'flex: 0 0 auto; margin-right: 15px;' }, [
 						resource_div,

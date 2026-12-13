@@ -15,19 +15,17 @@ LICENSE: GPLv2.0
 return dm2.dv.extend({
 	load() {
 		return Promise.all([
-			dm2.volume_list(),
-			dm2.container_list({query: {all: true}}),
+			dm2.volume_list().catch(e => ({ code: 500, body: { message: e.message } })),
+			dm2.container_list({query: {all: true}}).catch(e => ({ code: 500, body: { message: e.message } })),
 		]);
 	},
 
 	render([volumes, containers]) {
-		if (volumes?.code !== 200) {
-			return E('div', {}, [ volumes?.body?.message ?? _('Failed to load volumes') ]);
-		}
+		const offline = volumes?.code !== 200;
 
 		// this.volumes = volumes || {};
-		let container_list = containers.body || [];
-		let volume_list = this.getVolumesTable(volumes.body);
+		let container_list = offline ? [] : containers.body || [];
+		let volume_list = this.getVolumesTable(offline ? null : volumes.body);
 		const view = this; // Capture the view context
 
 		let pollPending = null;
@@ -268,7 +266,9 @@ return dm2.dv.extend({
 
 		this.insertOutputFrame(s, m);
 
-		return m.render();
+		return m.render().then(node => offline
+			? view.lockOfflinePage(node, volumes?.body?.message)
+			: node);
 	},
 
 	handleSave: null,

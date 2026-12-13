@@ -36,18 +36,16 @@ return dm2.dv.extend({
 		this.js_api = false;
 
 		return Promise.all([
-			dm2.docker_events({ query: { since: `0`, until: `${now}` } }),
+			dm2.docker_events({ query: { since: `0`, until: `${now}` } }).catch(e => ({ code: 500, body: { message: e.message } })),
 			dm2.js_api_ready.then(([ok, ]) => this.js_api = ok),
 		]);
 	},
 
 	render([events, js_api_available]) {
-		if (events?.code !== 200) {
-			return E('div', {}, [ events?.body?.message ]);
-		}
+		const offline = events?.code !== 200;
 
-		this.outputText = events?.body ? JSON.stringify(events?.body, null, 2) + '\n' : '';
-		const event_list = events?.body || [];
+		this.outputText = !offline && events?.body ? JSON.stringify(events?.body, null, 2) + '\n' : '';
+		const event_list = offline ? [] : events?.body || [];
 		const view = this;
 
 		const mainContainer = E('div', { 'class': 'cbi-map' }, [
@@ -158,11 +156,14 @@ return dm2.dv.extend({
 		this.tableSection = E('div', { 'class': 'cbi-section', 'id': 'events-section' });
 		mainContainer.appendChild(this.tableSection);
 
-		this.renderEventsTable(event_list);
+		if (!offline)
+			this.renderEventsTable(event_list);
 
 		mainContainer.appendChild(this.insertOutputFrame(E('div', {}), null));
 
-		return mainContainer;
+		return offline
+			? this.lockOfflinePage(mainContainer, events?.body?.message)
+			: mainContainer;
 	},
 
 	renderEventsTable(event_list) {

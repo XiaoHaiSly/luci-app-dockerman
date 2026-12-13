@@ -26,20 +26,18 @@ GET /containers/{id}/json: the NetworkSettings no longer returns the deprecated
 return dm2.dv.extend({
 	load() {
 		return Promise.all([
-			dm2.container_list({query: {all: true}}),
-			dm2.image_list({query: {all: true}}),
-			dm2.network_list({query: {all: true}}),
+			dm2.container_list({query: {all: true}}).catch(e => ({ code: 500, body: { message: e.message } })),
+			dm2.image_list({query: {all: true}}).catch(e => ({ code: 500, body: { message: e.message } })),
+			dm2.network_list({query: {all: true}}).catch(e => ({ code: 500, body: { message: e.message } })),
 		]);
 	},
 
 	render([containers, images, networks]) {
-		if (containers?.code !== 200) {
-			return E('div', {}, [ containers?.body?.message ]);
-		}
+		const offline = containers?.code !== 200;
 
-		let container_list = containers.body;
-		let network_list = networks.body;
-		let image_list = images.body;
+		let container_list = offline ? [] : containers.body;
+		let network_list = offline ? [] : networks.body;
+		let image_list = offline ? [] : images.body;
 
 		const view = this;
 		let containerTable;
@@ -169,10 +167,13 @@ return dm2.dv.extend({
 		o.width = 200;
 		o = conSec.option(form.DummyValue, 'Created', _('Created'));
 
-		poll.add(L.bind(() => { refresh(); }, this), 10);
+		if (!offline)
+			poll.add(L.bind(() => { refresh(); }, this), 10);
 
 		this.insertOutputFrame(conSec, m);
-		return m.render();
+		return m.render().then(node => offline
+			? view.lockOfflinePage(node, containers?.body?.message)
+			: node);
 
 	},
 

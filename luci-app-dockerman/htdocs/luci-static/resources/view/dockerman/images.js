@@ -16,18 +16,16 @@ LICENSE: GPLv2.0
 return dm2.dv.extend({
 	load() {
 		return Promise.all([
-			dm2.image_list(),
-			dm2.container_list({query: {all: true}}),
+			dm2.image_list().catch(e => ({ code: 500, body: { message: e.message } })),
+			dm2.container_list({query: {all: true}}).catch(e => ({ code: 500, body: { message: e.message } })),
 		])
 	},
 
 	render([images, containers]) {
-		if (images?.code !== 200) {
-			return E('div', {}, [ images.body.message ]);
-		}
+		const offline = images?.code !== 200;
 
-		let image_list = this.getImagesTable(images.body);
-		let container_list = containers.body;
+		let image_list = this.getImagesTable(offline ? [] : images.body);
+		let container_list = offline ? [] : containers.body;
 		const view = this; // Capture the view context
 		view.selectedImages = {};
 
@@ -682,9 +680,12 @@ return dm2.dv.extend({
 
 		this.insertOutputFrame(s, m);
 
-		poll.add(L.bind(() => { refresh(); }, this), 10);
+		if (!offline)
+			poll.add(L.bind(() => { refresh(); }, this), 10);
 
-		return m.render();
+		return m.render().then(node => offline
+			? view.lockOfflinePage(node, images?.body?.message)
+			: node);
 	},
 
 	handleFileUpload() {

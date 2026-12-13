@@ -535,6 +535,24 @@ const dv = view.extend({
 		return (val != null && typeof val === 'object') ? dv.prototype.objectToText.call(dv.prototype, val) : val;
 	},
 
+	/* Keep the page layout when the daemon is unreachable: show a notice and
+	grey out every control, like the old Lua version did. */
+	lockOfflinePage(node, message) {
+		node.querySelectorAll('button, input, select').forEach(el => el.disabled = true);
+		node.querySelectorAll('.cbi-dropdown, .cbi-dynlist').forEach(el => {
+			el.setAttribute('disabled', '');
+			el.style.pointerEvents = 'none';
+			el.style.opacity = '0.5';
+		});
+		node.insertBefore(this.offlineNotice(message), node.firstChild);
+		return node;
+	},
+
+	offlineNotice(message) {
+		return E('div', { 'class': 'alert-message warning', 'title': message || '' },
+			E('p', {}, _('Docker daemon is not running.')));
+	},
+
 	insertOutputFrame(s, m) {
 		const frame = E('div', {
 				'class': 'cbi-section'

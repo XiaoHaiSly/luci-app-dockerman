@@ -15,17 +15,15 @@ LICENSE: GPLv2.0
 return dm2.dv.extend({
 	load() {
 		return Promise.all([
-			dm2.network_list(),
-			dm2.container_list({query: {all: true}}),
+			dm2.network_list().catch(e => ({ code: 500, body: { message: e.message } })),
+			dm2.container_list({query: {all: true}}).catch(e => ({ code: 500, body: { message: e.message } })),
 		]);
 	},
 
 	render([networks, containers]) {
-		if (networks?.code !== 200) {
-			return E('div', {}, [ networks?.body?.message ]);
-		}
+		const offline = networks?.code !== 200;
 
-		let network_list = this.getNetworksTable(networks.body, containers.body);
+		let network_list = offline ? [] : this.getNetworksTable(networks.body, containers.body);
 		// let container_list = containers.body;
 		const view = this; // Capture the view context
 
@@ -194,7 +192,9 @@ return dm2.dv.extend({
 
 		this.insertOutputFrame(s, m);
 
-		return m.render();
+		return m.render().then(node => offline
+			? view.lockOfflinePage(node, networks?.body?.message)
+			: node);
 	},
 
 	handleSave: null,
