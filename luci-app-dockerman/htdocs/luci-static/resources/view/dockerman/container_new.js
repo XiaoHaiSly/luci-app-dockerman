@@ -254,6 +254,9 @@ return dm2.dv.extend({
 		o = s.option(form.ListValue, 'network', _('Networks'));
 		o.rmempty = true;
 		this.buildNetworkListValues(network_list, o);
+		// only used when there is no value yet: a duplicate keeps its own network
+		if (Array.isArray(network_list) && network_list.some(n => n?.Name === 'bridge'))
+			o.default = 'bridge';
 
 		function not_with_a_docker_net(section_id, value) {
 			if (!value || value === "") return true;
