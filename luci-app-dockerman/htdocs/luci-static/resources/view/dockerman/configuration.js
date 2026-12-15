@@ -1,6 +1,7 @@
 'use strict';
 'require form';
 'require fs';
+'require uci';
 'require tools.widgets as widgets';
 
 /* 
@@ -9,6 +10,19 @@ Docker manager JS for Luci by Paul Donald <newtwen+github@gmail.com>
 Based on Docker Lua by lisaac <https://github.com/lisaac/luci-app-dockerman>
 LICENSE: GPLv2.0
 */
+
+
+/* Store the option in the 'proxies' section, the only one dockerd.init reads.
+uci.set() silently drops values for a missing section, so create it first. */
+function useProxiesSection(o) {
+	o.ucisection = 'proxies';
+	o.write = function(section_id, value) {
+		if (!uci.get('dockerd', 'proxies'))
+			uci.add('dockerd', 'proxies', 'proxies');
+
+		return form.Value.prototype.write.call(this, section_id, value);
+	};
+}
 
 
 return L.view.extend({
@@ -76,18 +90,21 @@ return L.view.extend({
 			_('Set the HTTP proxy for Docker (optional)'));
 		o.placeholder = _('Example: `http://proxy.example.com:3128`');
 		o.rmempty = true;
+		useProxiesSection(o);
 
 		o = s.taboption('globals', form.Value, 'https_proxy',
 			_('HTTPS Proxy'),
 			_('Set the HTTPS proxy for Docker (optional)'));
 		o.placeholder = _('Example: `https://proxy.example.com:3128`');
 		o.rmempty = true;
+		useProxiesSection(o);
 
 		o = s.taboption('globals', form.Value, 'no_proxy',
 			_('No Proxy (no_proxy)'),
 			_('Set addresses that bypass the proxy for Docker (optional, comma separated)'));
 		o.placeholder = _('Example: *.test.example.com,.example.org,127.0.0.0/8');
 		o.rmempty = true;
+		useProxiesSection(o);
 
 		o = s.taboption('globals', form.DynamicList, 'registry_mirrors',
 			_('Registry Mirrors'),
