@@ -244,7 +244,7 @@ return dm2.dv.extend({
 		o.default = 0;
 
 		o = s.option(form.ListValue, 'restart_policy', _('Restart Policy'));
-		o.rmempty = true;
+		o.rmempty = false;
 		o.default = 'unless-stopped';
 		o.value('no', _('No'));
 		o.value('unless-stopped', _('Unless stopped'));
@@ -252,7 +252,7 @@ return dm2.dv.extend({
 		o.value('on-failure', _('On failure'));
 
 		o = s.option(form.ListValue, 'network', _('Networks'));
-		o.rmempty = true;
+		o.rmempty = false;
 		this.buildNetworkListValues(network_list, o);
 		// only used when there is no value yet: a duplicate keeps its own network
 		if (Array.isArray(network_list) && network_list.some(n => n?.Name === 'bridge'))
@@ -785,7 +785,7 @@ return dm2.dv.extend({
 				const name = get('name');
 				const log_driver = get('log_driver');
 				// const pull = toBool(get('pull'));
-				const network = get('network');
+				const network = get('network') || 'bridge';
 				const network_aliases = get('network_aliases');
 				const publish = get('publish');
 				const command = get('command');

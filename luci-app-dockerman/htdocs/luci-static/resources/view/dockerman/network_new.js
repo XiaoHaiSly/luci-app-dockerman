@@ -62,7 +62,7 @@ return dm2.dv.extend({
 		o.value('passthru', _('Pass-through (Mirror physical device to single MAC VLAN)'));
 
 		o = s.option(form.ListValue, 'ipvlan_mode', _('Ipvlan Mode'));
-		o.rmempty = true;
+		o.rmempty = false;
 		o.depends('driver', 'ipvlan');
 		o.default='l3';
 		o.value('l2', _('L2 bridge'));
