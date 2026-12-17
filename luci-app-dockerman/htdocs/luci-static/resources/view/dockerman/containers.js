@@ -95,6 +95,8 @@ return dm2.dv.extend({
 			return pollPending;
 		};
 
+		view._refreshContainers = refresh;
+
 		s = m.section(form.TableSection, 'prune', _('Containers overview'), null);
 		s.addremove = false;
 		s.anonymous = true;
@@ -182,6 +184,7 @@ return dm2.dv.extend({
 		const isRunning = cont?.State === 'running';
 		const isRestarting = cont?.State === 'restarting';
 		const isPaused = cont?.State === 'paused';
+		const onSuccess = () => view._refreshContainers?.();
 		const btns = [
 			E('button', {
 				'class': 'cbi-button view',
@@ -214,18 +217,18 @@ return dm2.dv.extend({
 							dm2.container_pause,
 							{id: cont.Id},
 							dm2.Types['container'].sub['pause'].i18n,
-							{showOutput: true, showSuccess: false}
+							{showOutput: true, showSuccess: true, onSuccess, successMessage: dm2.Types['container'].sub['pause'].i18n + _(' completed')}
 						)
 					: (isPaused ? () => view.executeDockerAction(
 							dm2.container_unpause,
 							{id: cont.Id},
 							dm2.Types['container'].sub['unpause'].i18n,
-							{showOutput: true, showSuccess: false}
+							{showOutput: true, showSuccess: true, onSuccess, successMessage: dm2.Types['container'].sub['unpause'].i18n + _(' completed')}
 						) : () => view.executeDockerAction(
 							dm2.container_start,
 							{id: cont.Id},
 							dm2.Types['container'].sub['start'].i18n,
-							{showOutput: true, showSuccess: false}
+							{showOutput: true, showSuccess: true, onSuccess, successMessage: dm2.Types['container'].sub['start'].i18n + _(' completed')}
 						));
 				const btnClass = isRunning ? 'cbi-button cbi-button-neutral' : 'cbi-button cbi-button-positive start';
 
@@ -243,7 +246,7 @@ return dm2.dv.extend({
 					dm2.container_restart,
 					{id: cont.Id},
 					_('Restart'),
-					{showOutput: true, showSuccess: false}
+					{showOutput: true, showSuccess: true, onSuccess, successMessage: _('Restart') + _(' completed')}
 				)
 			}, [dm2.Types['container'].sub['restart'].i18n]),
 
@@ -254,7 +257,7 @@ return dm2.dv.extend({
 					dm2.container_stop,
 					{id: cont.Id},
 					dm2.Types['container'].sub['stop'].i18n,
-					{showOutput: true, showSuccess: false}
+					{showOutput: true, showSuccess: true, onSuccess, successMessage: dm2.Types['container'].sub['stop'].i18n + _(' completed')}
 				),
 				'disabled' : !(isRunning || isPaused || isRestarting) ? true : null
 			}, [dm2.Types['container'].sub['stop'].i18n]),
@@ -266,7 +269,7 @@ return dm2.dv.extend({
 					dm2.container_kill,
 					{id: cont.Id},
 					dm2.Types['container'].sub['kill'].i18n,
-					{showOutput: true, showSuccess: false}
+					{showOutput: true, showSuccess: true, onSuccess, successMessage: dm2.Types['container'].sub['kill'].i18n + _(' completed')}
 				),
 				'disabled' : !(isRunning || isPaused || isRestarting) ? true : null
 			}, [dm2.Types['container'].sub['kill'].i18n]),
@@ -291,7 +294,7 @@ return dm2.dv.extend({
 					dm2.container_remove,
 					{id: cont.Id, query: { force: false }},
 					dm2.ActionTypes['remove'].i18n,
-					{showOutput: true, showSuccess: false}
+					{showOutput: true, showSuccess: true, onSuccess, successMessage: dm2.ActionTypes['remove'].i18n + _(' completed')}
 				)
 			}, [dm2.ActionTypes['remove'].i18n]),
 
@@ -302,7 +305,7 @@ return dm2.dv.extend({
 					dm2.container_remove,
 					{id: cont.Id, query: { force: true }},
 					_('Force Remove'),
-					{showOutput: true, showSuccess: false}
+					{showOutput: true, showSuccess: true, onSuccess, successMessage: _('Force Remove') + _(' completed')}
 				)
 			}, [dm2.ActionTypes['force_remove'].i18n]),
 		];
