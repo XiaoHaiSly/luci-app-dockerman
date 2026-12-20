@@ -19,164 +19,488 @@ can now only be configured via endpoint settings when connecting to a network.
 
 */
 
-/* Pull an image inside a modal with an overall progress bar */
-async function pullImageWithProgress(view, query) {
-	const title = dm2.Types['image'].sub['pull'].i18n;
-	const imageName = query.tag ? `${query.fromImage}:${query.tag}` : query.fromImage;
-	const layers = {};
-	let errorMsg = null;
-	let percent = 0;
+/* ---- import of a "docker run" / "docker create" command line ---- */
 
-	const fmtSize = (n) => {
-		if (!(n > 0)) return '0 B';
-		const u = ['B', 'KB', 'MB', 'GB', 'TB'];
-		const i = Math.min(Math.floor(Math.log(n) / Math.log(1024)), u.length - 1);
-		return (n / Math.pow(1024, i)).toFixed(i ? 1 : 0) + ' ' + u[i];
-	};
+/* split a command line into words: quotes, backslash escapes and line continuations like a shell */
+function splitCommandLine(text) {
+	const src = String(text || '').replace(/\\\r?\n/g, '');
+	const words = [];
+	let cur = '', started = false, quote = null, subst = false;
 
-	const statusTxt = E('p', {}, imageName);
-	const percentTxt = E('p', {}, '0%');
-	const bar = E('div', { 'style': 'width:0%; background-color:#0066cc; height:20px; border-radius:3px; transition:width 0.3s ease;' });
-
-	ui.showModal(title, [
-		statusTxt,
-		percentTxt,
-		E('div', { 'class': 'cbi-progressbar', 'style': 'margin:10px 0; background-color:#e0e0e0; border-radius:3px; overflow:hidden;' }, bar)
-	]);
-
-	/* every layer counts: download is the first half, extraction the second */
-	const layerStates = /^(Pulling fs layer|Waiting|Downloading|Download complete|Verifying Checksum|Extracting|Pull complete|Already exists)/;
-
-	const onChunk = (chunk) => {
-		if (chunk?.error) {
-			errorMsg = chunk.error;
-			return;
-		}
-		if (chunk?.raw) {
-			statusTxt.textContent = chunk.raw;
-			return;
-		}
-		if (!chunk?.status)
-			return;
-
-		const d = chunk.progressDetail;
-		const frac = (d?.total > 0) ? Math.min(1, (d.current || 0) / d.total) : 0;
-
-		if (chunk.id && layerStates.test(chunk.status)) {
-			const l = layers[chunk.id] || (layers[chunk.id] = { p: 0, total: 0 });
-			if (d?.total > 0)
-				l.total = d.total;
-
-			if (/^(Pull complete|Already exists)/.test(chunk.status))
-				l.p = 1;
-			else if (/^Extracting/.test(chunk.status))
-				l.p = Math.max(l.p, 0.5 + 0.5 * frac);
-			else if (/^(Download complete|Verifying Checksum)/.test(chunk.status))
-				l.p = Math.max(l.p, 0.5);
-			else if (/^Downloading/.test(chunk.status))
-				l.p = Math.max(l.p, 0.5 * frac);
-		}
-
-		/* layers whose size is not known yet are weighted like the average known one */
-		const all = Object.values(layers);
-		const known = all.filter(l => l.total > 0);
-		const avg = known.length ? known.reduce((a, l) => a + l.total, 0) / known.length : 1;
-		let sum = 0, weight = 0, done = 0;
-		for (const l of all) {
-			const w = l.total > 0 ? l.total : avg;
-			sum += w * l.p;
-			weight += w;
-			if (l.p >= 1) done++;
-		}
-		if (weight > 0)
-			percent = Math.max(percent, Math.min(100, Math.floor(sum / weight * 100)));
-
-		if (/^(Digest|Status):/.test(chunk.status) && !errorMsg)
-			percent = 100;
-
-		statusTxt.textContent = (all.length ? `${done}/${all.length}  ` : '') +
-			(chunk.id ? `${chunk.id}: ` : '') + chunk.status +
-			(d?.total > 0 ? ` (${fmtSize(d.current || 0)} / ${fmtSize(d.total)})` : '');
-		bar.style.width = percent + '%';
-		percentTxt.textContent = percent + '%';
-	};
-
-	try {
-		const params = await view.getRegistryAuth({ query }, title);
-		const [apiOk, apiHost] = await dm2.js_api_ready.catch(() => [false, null]);
-
-		const parts = [];
-		for (const [k, v] of Object.entries(params.query || {}))
-			if (k != null && v != null && v !== '')
-				parts.push(`${k}=${v}`);
-		const qs = parts.length ? '?' + parts.join('&') : '';
-
-		/* same transport as the images page: a streaming XHR, so progress arrives live and there is no rpc timeout */
-		const destUrl = (apiOk && apiHost)
-			? `${apiHost}/images/create${qs}`
-			: `${view.dockerman_url}/images/create${qs}`;
-
-		await new Promise((resolve) => {
-			const xhr = new XMLHttpRequest();
-			xhr.timeout = 0;
-
-			let seen = 0, buf = '';
-			const feed = (flush) => {
-				buf += xhr.responseText.slice(seen);
-				seen = xhr.responseText.length;
-				const lines = buf.split('\n');
-				buf = flush ? '' : lines.pop();
-				for (const line of lines) {
-					if (!line.trim()) continue;
-					try {
-						onChunk(JSON.parse(line));
-					} catch (e) {
-						onChunk({ raw: line });
-					}
-				}
-			};
-
-			xhr.onprogress = () => feed(false);
-
-			xhr.addEventListener('load', () => {
-				feed(true);
-				if (xhr.status < 200 || xhr.status >= 300) {
-					let msg = xhr.responseText || `HTTP ${xhr.status}`;
-					try {
-						const j = JSON.parse(xhr.responseText);
-						msg = j.error || j.message || msg;
-					} catch (e) {}
-					errorMsg = errorMsg || msg;
-				}
-				resolve();
-			});
-			xhr.addEventListener('error', () => {
-				errorMsg = errorMsg || _('Network error');
-				resolve();
-			});
-			xhr.addEventListener('abort', () => resolve());
-
-			const formData = new FormData();
-			formData.append('token', L.env.token);
-			xhr.open('POST', destUrl);
-			xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
-			for (const [name, value] of Object.entries(params.headers || {})) {
-				xhr.setRequestHeader(name, value);
-				formData.append(name, value);
+	for (let i = 0; i < src.length; i++) {
+		const c = src[i];
+		if (quote === "'") {
+			if (c === "'") quote = null;
+			else cur += c;
+		} else if (quote === '"') {
+			if (c === '"') {
+				quote = null;
+			} else if (c === '\\' && i + 1 < src.length && '"\\$`'.includes(src[i + 1])) {
+				cur += src[++i];
+			} else {
+				if (c === '$' || c === '`') subst = true;
+				cur += c;
 			}
-			destUrl.includes(L.env.scriptname) ? xhr.send(formData) : xhr.send();
-		});
-	} catch (err) {
-		errorMsg = err?.message || String(err);
+		} else if (c === "'" || c === '"') {
+			quote = c;
+			started = true;
+		} else if (c === '\\') {
+			if (i + 1 < src.length) {
+				cur += src[++i];
+				started = true;
+			}
+		} else if (c === ' ' || c === '\t' || c === '\n' || c === '\r') {
+			if (started) {
+				words.push(cur);
+				cur = '';
+				started = false;
+			}
+		} else {
+			if (c === '$' || c === '`') subst = true;
+			cur += c;
+			started = true;
+		}
+	}
+	if (quote)
+		throw new Error(_('The command contains an unterminated quote.'));
+	if (started)
+		words.push(cur);
+	return { words, subst };
+}
+
+/* words -> the single line the "Run command" / "Entrypoint" fields hold (double quotes group words) */
+function quoteArgs(list) {
+	return (Array.isArray(list) ? list : []).map(a => {
+		a = String(a);
+		return (a === '' || /[\s"]/.test(a)) ? '"' + a.replace(/"/g, '\\"') + '"' : a;
+	}).join(' ');
+}
+
+/* --shm-size: a number with an optional unit, like the memory fields */
+const SHM_PATTERN = /^\d+(\.\d+)?\s*[bkmgtp]?i?[bB]?$/i;
+
+/* --ulimit name=soft[:hard] -> [{Name, Soft, Hard}]; entries that do not parse are returned in `bad` */
+function parseUlimits(val) {
+	const items = (Array.isArray(val) ? val : (val ? [val] : []))
+		.filter(x => typeof x === 'string' && x.trim().length > 0)
+		.map(x => x.trim());
+	const list = [], bad = [];
+	for (const item of items) {
+		const m = item.match(/^([a-z]+)=(-?\d+)(?::(-?\d+))?$/);
+		if (!m) {
+			bad.push(item);
+			continue;
+		}
+		const soft = parseInt(m[2], 10);
+		list.push({ Name: m[1], Soft: soft, Hard: m[3] !== undefined ? parseInt(m[3], 10) : soft });
+	}
+	return { list, bad };
+}
+
+/* options of "docker run" that this form cannot express */
+const RUN_FLAGS = new Set(['detach', 'interactive', 'tty', 'privileged', 'publish-all', 'rm', 'init',
+	'read-only', 'oom-kill-disable', 'no-healthcheck', 'quiet', 'sig-proxy', 'disable-content-trust']);
+const RUN_VALUE_OPTS = new Set(['add-host', 'annotation', 'attach', 'blkio-weight', 'blkio-weight-device',
+	'cap-add', 'cap-drop', 'cgroup-parent', 'cgroupns', 'cidfile', 'cpu-count', 'cpu-percent', 'cpu-period',
+	'cpu-quota', 'cpu-rt-period', 'cpu-rt-runtime', 'cpu-shares', 'cpus', 'cpuset-cpus', 'cpuset-mems',
+	'detach-keys', 'device', 'device-cgroup-rule', 'device-read-bps', 'device-read-iops', 'device-write-bps',
+	'device-write-iops', 'dns', 'dns-option', 'dns-search', 'domainname', 'entrypoint', 'env', 'env-file',
+	'expose', 'gpus', 'group-add', 'health-cmd', 'health-interval', 'health-retries', 'health-start-interval',
+	'health-start-period', 'health-timeout', 'hostname', 'ip', 'ip6', 'ipc', 'isolation', 'kernel-memory',
+	'label', 'label-file', 'link', 'link-local-ip', 'log-driver', 'log-opt', 'mac-address', 'memory',
+	'memory-reservation', 'memory-swap', 'memory-swappiness', 'mount', 'name', 'network', 'network-alias',
+	'oom-score-adj', 'pid', 'pids-limit', 'platform', 'publish', 'pull', 'restart', 'runtime', 'security-opt',
+	'shm-size', 'stop-signal', 'stop-timeout', 'storage-opt', 'sysctl', 'tmpfs', 'ulimit', 'user', 'userns',
+	'uts', 'volume', 'volume-driver', 'volumes-from', 'workdir']);
+const RUN_SHORT_FLAGS = { 'd': 'detach', 'i': 'interactive', 't': 'tty', 'P': 'publish-all', 'q': 'quiet' };
+const RUN_SHORT_VALUES = { 'a': 'attach', 'c': 'cpu-shares', 'e': 'env', 'h': 'hostname', 'l': 'label',
+	'm': 'memory', 'p': 'publish', 'u': 'user', 'v': 'volume', 'w': 'workdir' };
+
+const MOUNT_OPTS_OK = new Set(['ro', 'rw', 'private', 'rprivate', 'shared', 'rshared', 'slave', 'rslave', 'nocopy']);
+
+/* expand "8000-8002" or "80" into a list of port numbers, null when invalid */
+function expandPortRange(spec) {
+	const m = String(spec).match(/^(\d+)(?:-(\d+))?$/);
+	if (!m) return null;
+	const a = parseInt(m[1], 10), b = m[2] ? parseInt(m[2], 10) : a;
+	if (b < a || b - a > 255) return null;
+	const out = [];
+	for (let p = a; p <= b; p++) out.push(p);
+	return out;
+}
+
+/* -p value -> entries the "Exposed Ports" field understands; unsupported forms land in `skipped` */
+function parsePublishSpec(value) {
+	const result = { entries: [], skipped: null };
+	let spec = String(value);
+	let proto = '';
+	const pm = spec.match(/^(.*)\/(tcp|udp|sctp)$/);
+	if (pm) {
+		spec = pm[1];
+		proto = pm[2];
 	}
 
-	ui.hideModal();
-
-	if (errorMsg) {
-		view.showNotification(title, errorMsg, 7000, 'error');
-		return false;
+	let ip = '', rest = spec;
+	if (rest.startsWith('[')) {
+		const close = rest.indexOf(']');
+		if (close < 0 || rest[close + 1] !== ':') {
+			result.skipped = _('invalid port mapping');
+			return result;
+		}
+		ip = rest.slice(1, close);
+		rest = rest.slice(close + 2);
 	}
-	return true;
+
+	const parts = rest.split(':');
+	let hostSpec, contSpec;
+	if (ip) {
+		if (parts.length !== 2) {
+			result.skipped = _('invalid port mapping');
+			return result;
+		}
+		[hostSpec, contSpec] = parts;
+	} else if (parts.length === 1) {
+		result.skipped = _('no host port given (a random port cannot be set here, use -P or give a host port)');
+		return result;
+	} else if (parts.length === 2) {
+		[hostSpec, contSpec] = parts;
+	} else if (parts.length === 3) {
+		ip = parts[0];
+		[hostSpec, contSpec] = [parts[1], parts[2]];
+	} else {
+		result.skipped = _('invalid port mapping');
+		return result;
+	}
+
+	if (!hostSpec) {
+		result.skipped = _('no host port given (a random port cannot be set here, use -P or give a host port)');
+		return result;
+	}
+
+	const hosts = expandPortRange(hostSpec), conts = expandPortRange(contSpec);
+	if (!hosts || !conts || hosts.length !== conts.length) {
+		result.skipped = _('unsupported port range');
+		return result;
+	}
+
+	for (let i = 0; i < hosts.length; i++) {
+		let entry = ip ? (ip.includes(':') ? `[${ip}]` : ip) + ':' : '';
+		entry += `${hosts[i]}:${conts[i]}`;
+		if (proto)
+			entry += `/${proto}`;
+		result.entries.push(entry);
+	}
+	return result;
+}
+
+/**
+ * Turn a "docker run" / "docker create" command line into the values of the
+ * container form.
+ * @param {string} text - the pasted command
+ * @param {Object} ctx - { networks: [names], rwxToMode, parseMemory }
+ * @returns {{values: Object, ignored: string[], notes: string[]}}
+ */
+function parseDockerRunCommand(text, ctx) {
+	const { words, subst } = splitCommandLine(text);
+	let i = 0;
+
+	while (i < words.length && (words[i] === 'sudo' || words[i] === '$' || words[i] === '>'))
+		i++;
+	if (words[i] !== 'docker')
+		throw new Error(_('This is not a "docker run" or "docker create" command.'));
+	i++;
+	if (words[i] === 'container')
+		i++;
+	if (words[i] !== 'run' && words[i] !== 'create')
+		throw new Error(_('This is not a "docker run" or "docker create" command.'));
+	i++;
+
+	const v = {
+		name: '', interactive: 0, tty: 0, image: '', pull: 0, privileged: 0, restart_policy: 'no',
+		network: '', network_aliases: [], ipv4: '', ipv6: '', link: [], dns: [], user: '', env: [],
+		volume: [], publish: [], command: '', hostname: '', publish_all: 0, device: [], tmpfs: [],
+		sysctl: [], cap_add: [], cpus: '', cpu_period: '', cpu_quota: '', cpu_shares: '', memory: '',
+		memory_reservation: 0, blkio_weight: '', log_opt: [], log_driver: '',
+		entrypoint: '', workdir: '', label: [], add_host: [], cap_drop: [], security_opt: [], auto_remove: 0,
+		cgroupns: '', pid: '', shm_size: '', ulimit: [], mac_address: '', init: 0, read_only: 0
+	};
+	const ignored = [];
+	const notes = [];
+	const droppedMountOpts = new Set();
+
+	const addMount = (source, target, opts) => {
+		const kept = [];
+		for (const o of String(opts || '').split(',').map(x => x.trim()).filter(Boolean)) {
+			if (MOUNT_OPTS_OK.has(o) || o.startsWith('size=') || o.startsWith('mode='))
+				kept.push(o);
+			else
+				droppedMountOpts.add(o);
+		}
+		if (/[$`]/.test(source)) {
+			notes.push(_('Mount source "%s" contains a shell variable or substitution and was skipped.').format(source));
+			return;
+		}
+		if (source !== '@tmpfs' && !source.startsWith('/') && /^[.~]/.test(source)) {
+			notes.push(_('Relative host path "%s" was skipped: use an absolute path.').format(source));
+			return;
+		}
+		v.volume.push(`${source}:${target}` + (kept.length ? ':' + kept.join(',') : ''));
+	};
+
+	const volumeOpt = (val) => {
+		const parts = val.split(':');
+		if (parts.length < 2 || !parts[0] || !parts[1]) {
+			ignored.push(`-v ${val}`);
+			notes.push(_('Anonymous volume "%s" was skipped: give it a name or a host path.').format(val));
+			return;
+		}
+		addMount(parts[0], parts[1], parts.slice(2).join(':'));
+	};
+
+	const mountOpt = (val) => {
+		const kv = {};
+		for (const part of val.split(',')) {
+			const eq = part.indexOf('=');
+			const key = (eq < 0 ? part : part.slice(0, eq)).trim();
+			kv[key] = eq < 0 ? true : part.slice(eq + 1).trim();
+		}
+		const type = kv.type || 'volume';
+		const source = kv.source || kv.src || '';
+		const target = kv.target || kv.destination || kv.dst || '';
+		const ro = kv.readonly === true || kv.ro === true || kv.readonly === 'true' || kv.readonly === '1' || kv.ro === 'true';
+		const opts = [];
+		if (ro) opts.push('ro');
+		if (type === 'bind') {
+			if (kv['bind-propagation']) opts.push(kv['bind-propagation']);
+			if (!source || !target) { ignored.push(`--mount ${val}`); return; }
+			addMount(source, target, opts.join(','));
+		} else if (type === 'volume') {
+			if (kv['volume-nocopy'] === true || kv['volume-nocopy'] === 'true') opts.push('nocopy');
+			if (!source || !target) {
+				ignored.push(`--mount ${val}`);
+				notes.push(_('Anonymous volume "%s" was skipped: give it a name or a host path.').format(val));
+				return;
+			}
+			addMount(source, target, opts.join(','));
+		} else if (type === 'tmpfs') {
+			if (!target) { ignored.push(`--mount ${val}`); return; }
+			if (kv['tmpfs-size'] && kv['tmpfs-size'] !== true)
+				opts.push('size=' + (ctx.parseMemory(String(kv['tmpfs-size'])) || kv['tmpfs-size']));
+			if (kv['tmpfs-mode'] && kv['tmpfs-mode'] !== true) {
+				const mode = ctx.rwxToMode(String(kv['tmpfs-mode']));
+				if (mode !== undefined) opts.push('mode=' + mode);
+			}
+			addMount('@tmpfs', target, opts.join(','));
+		} else {
+			ignored.push(`--mount ${val}`);
+		}
+	};
+
+	const handle = (opt, val) => {
+		switch (opt) {
+		case 'name': v.name = val; break;
+		case 'interactive': v.interactive = val === 'false' ? 0 : 1; break;
+		case 'tty': v.tty = val === 'false' ? 0 : 1; break;
+		case 'privileged': v.privileged = val === 'false' ? 0 : 1; break;
+		case 'publish-all': v.publish_all = val === 'false' ? 0 : 1; break;
+		case 'detach': case 'quiet': case 'sig-proxy': case 'disable-content-trust': break;
+		case 'rm': v.auto_remove = val === 'false' ? 0 : 1; break;
+		case 'init': v.init = val === 'false' ? 0 : 1; break;
+		case 'read-only': v.read_only = val === 'false' ? 0 : 1; break;
+		case 'oom-kill-disable': case 'no-healthcheck':
+			ignored.push(`--${opt}`); break;
+		case 'pull': if (val === 'always') v.pull = 1; break;
+		case 'restart': {
+			const [policy, retries] = String(val).split(':');
+			if (['no', 'always', 'unless-stopped', 'on-failure'].includes(policy)) {
+				v.restart_policy = policy;
+				if (retries) notes.push(_('The retry count of the restart policy was dropped.'));
+			} else {
+				notes.push(_('Unknown restart policy "%s" was ignored.').format(val));
+			}
+			break;
+		}
+		case 'network':
+			if (String(val).startsWith('container:')) {
+				ignored.push(`--network ${val}`);
+				notes.push(_('Sharing the network of another container is not supported by this form.'));
+			} else if (val === 'default') {
+				v.network = 'bridge';
+			} else {
+				v.network = val;
+			}
+			break;
+		case 'network-alias': v.network_aliases.push(val); break;
+		case 'ip': v.ipv4 = val; break;
+		case 'ip6': v.ipv6 = val; break;
+		case 'link': v.link.push(val); break;
+		case 'dns': v.dns.push(val); break;
+		case 'user': v.user = val; break;
+		case 'env':
+			if (val.includes('=')) v.env.push(val);
+			else notes.push(_('Variable "%s" has no value and was skipped.').format(val));
+			break;
+		case 'volume': volumeOpt(val); break;
+		case 'mount': mountOpt(val); break;
+		case 'publish': {
+			const r = parsePublishSpec(val);
+			if (r.skipped) {
+				ignored.push(`-p ${val}`);
+				notes.push(_('Port mapping "%s" was skipped: %s.').format(val, r.skipped));
+			} else {
+				v.publish.push(...r.entries);
+			}
+			break;
+		}
+		case 'hostname': v.hostname = val; break;
+		case 'device': v.device.push(val); break;
+		case 'tmpfs': v.tmpfs.push(val); break;
+		case 'sysctl': v.sysctl.push(val); break;
+		case 'cap-add': v.cap_add.push(val); break;
+		case 'cap-drop': v.cap_drop.push(val); break;
+		case 'shm-size': v.shm_size = val; break;
+		case 'ulimit': v.ulimit.push(val); break;
+		case 'mac-address': v.mac_address = val; break;
+		case 'cgroupns':
+			if (val === 'host' || val === 'private') {
+				v.cgroupns = val;
+			} else {
+				ignored.push(`--cgroupns ${val}`);
+				notes.push(_('Cgroup namespace mode "%s" is not supported by this form.').format(val));
+			}
+			break;
+		case 'pid':
+			if (val === 'host') {
+				v.pid = 'host';
+			} else {
+				ignored.push(`--pid ${val}`);
+				notes.push(_('PID namespace mode "%s" is not supported by this form: only "host" is.').format(val));
+			}
+			break;
+		case 'entrypoint': v.entrypoint = val; break;
+		case 'workdir': v.workdir = val; break;
+		case 'label': v.label.push(String(val).includes('=') ? val : val + '='); break;
+		case 'add-host': {
+			/* newer docker also accepts host=ip; the API wants host:ip */
+			const eq = String(val).match(/^([^:=]+)=(.+)$/);
+			v.add_host.push(eq ? `${eq[1]}:${eq[2]}` : val);
+			break;
+		}
+		case 'security-opt': {
+			const so = String(val);
+			if (/^seccomp[=:](?!unconfined$)/.test(so)) {
+				/* the cli reads the profile file; the browser cannot */
+				ignored.push(`--security-opt ${val}`);
+				notes.push(_('A seccomp profile file cannot be read here: "%s" was skipped.').format(val));
+			} else {
+				v.security_opt.push(so.replace(/^label=/, 'label:'));
+			}
+			break;
+		}
+		case 'cpus': v.cpus = val; break;
+		case 'cpu-period': v.cpu_period = val; break;
+		case 'cpu-quota': v.cpu_quota = val; break;
+		case 'cpu-shares': v.cpu_shares = val; break;
+		case 'memory': v.memory = val; break;
+		case 'memory-reservation': v.memory_reservation = ctx.parseMemory(String(val)) || 0; break;
+		case 'blkio-weight': v.blkio_weight = val; break;
+		case 'log-driver':
+			if (['local', 'json-file', 'syslog', 'none'].includes(val)) v.log_driver = val;
+			else notes.push(_('Log driver "%s" is not available in this form and was ignored.').format(val));
+			break;
+		case 'log-opt': v.log_opt.push(val); break;
+		default:
+			ignored.push(val === true ? `--${opt}` : `--${opt} ${val}`);
+		}
+	};
+
+	/* options, then the image, then the command */
+	let sawImage = false;
+	while (i < words.length) {
+		const w = words[i];
+		if (w === '--') { i++; break; }
+		if (w.length < 2 || w[0] !== '-') break;
+
+		if (w.startsWith('--')) {
+			const eq = w.indexOf('=');
+			let opt = (eq < 0 ? w.slice(2) : w.slice(2, eq));
+			if (opt === 'net') opt = 'network';
+			i++;
+			if (eq >= 0) {
+				handle(opt, w.slice(eq + 1));
+			} else if (RUN_VALUE_OPTS.has(opt)) {
+				if (i >= words.length) throw new Error(_('Option --%s needs a value.').format(opt));
+				handle(opt, words[i++]);
+			} else if (RUN_FLAGS.has(opt)) {
+				handle(opt, true);
+			} else {
+				notes.push(_('Unknown option --%s was ignored.').format(opt));
+			}
+		} else {
+			/* short options, possibly combined: -itd, -p8080:80, -e FOO=bar */
+			i++;
+			for (let k = 1; k < w.length; k++) {
+				const c = w[k];
+				if (RUN_SHORT_FLAGS[c]) {
+					handle(RUN_SHORT_FLAGS[c], true);
+				} else if (RUN_SHORT_VALUES[c]) {
+					let val = w.slice(k + 1);
+					if (val.startsWith('=')) val = val.slice(1);
+					if (!val) {
+						if (i >= words.length) throw new Error(_('Option -%s needs a value.').format(c));
+						val = words[i++];
+					}
+					handle(RUN_SHORT_VALUES[c], val);
+					break;
+				} else {
+					notes.push(_('Unknown option -%s was ignored.').format(c));
+				}
+			}
+		}
+	}
+
+	if (i < words.length) {
+		v.image = words[i++];
+		sawImage = true;
+	}
+	if (!sawImage || !v.image)
+		throw new Error(_('No image was found in the command.'));
+
+	if (v.entrypoint)
+		v.entrypoint = quoteArgs([v.entrypoint]);
+
+	const tail = words.slice(i);
+	let quoteLoss = false;
+	v.command = tail.map(a => {
+		if (a === '' || /[\s"]/.test(a)) {
+			if (a.includes('"')) quoteLoss = true;
+			return '"' + a.replace(/"/g, '\\"') + '"';
+		}
+		return a;
+	}).join(' ');
+	if (quoteLoss)
+		notes.push(_('The command contains double quotes that this form cannot represent exactly. Please check the "Run command" field.'));
+
+	/* network */
+	const nets = new Set(ctx.networks || []);
+	if (v.network && !nets.has(v.network)) {
+		notes.push(_('Network "%s" does not exist on this host and was not selected.').format(v.network));
+		v.network = '';
+	}
+	if (!v.network)
+		v.network = nets.has('bridge') ? 'bridge' : '';
+	if ((v.ipv4 || v.ipv6 || v.network_aliases.length) && ['bridge', 'host', 'none', ''].includes(v.network))
+		notes.push(_('IP addresses and aliases only work with user-defined networks.'));
+	v.network_aliases = v.network_aliases.join(',');
+
+	if (!v.name)
+		notes.push(_('The command has no --name: please enter a container name.'));
+	if (subst)
+		notes.push(_('The command contains shell variables or substitutions ($VAR, $(...)). They are not expanded: please check the values.'));
+	if (droppedMountOpts.size)
+		notes.push(_('Mount options that this form does not offer were dropped: %s.').format([...droppedMountOpts].join(', ')));
+
+	return { values: v, ignored, notes };
 }
 
 return dm2.dv.extend({
@@ -207,6 +531,10 @@ return dm2.dv.extend({
 				dm2.container_inspect({ id: duplicateId }).then(container => {
 					this.duplicateContainer = container.body || {};
 					this.isDuplicate = true;
+					/* the image's own entrypoint / workdir / labels must not end up pinned in the copy */
+					return dm2.image_inspect({ id: this.duplicateContainer.Image })
+						.then(res => { this.duplicateImageConfig = (res?.code === 200 && res.body?.Config) || {}; })
+						.catch(() => { this.duplicateImageConfig = {}; });
 				})
 			);
 		}
@@ -336,6 +664,38 @@ return dm2.dv.extend({
 					return list;
 				})(),
 				cap_add: hostConfig.CapAdd || [],
+				cap_drop: hostConfig.CapDrop || [],
+				security_opt: hostConfig.SecurityOpt || [],
+				add_host: hostConfig.ExtraHosts || [],
+				auto_remove: hostConfig.AutoRemove ? 1 : 0,
+				cgroupns: hostConfig.CgroupnsMode === 'host' ? 'host' : '',
+				pid: hostConfig.PidMode === 'host' ? 'host' : '',
+				init: hostConfig.Init === true ? 1 : 0,
+				read_only: hostConfig.ReadonlyRootfs === true ? 1 : 0,
+				ulimit: (hostConfig.Ulimits || []).map(u => `${u.Name}=${u.Soft}:${u.Hard}`),
+				shm_size: (() => {
+					const bytes = hostConfig.ShmSize;
+					if (!bytes || bytes === 67108864) return ''; // 64 MiB is docker's default
+					for (const [unit, mult] of [['g', 2 ** 30], ['m', 2 ** 20], ['k', 2 ** 10]])
+						if (bytes % mult === 0) return `${bytes / mult}${unit}`;
+					return String(bytes);
+				})(),
+				entrypoint: (() => {
+					const img = this.duplicateImageConfig || {};
+					const ep = c.Config?.Entrypoint;
+					if (!Array.isArray(ep) || JSON.stringify(ep) === JSON.stringify(img.Entrypoint ?? null)) return '';
+					return quoteArgs(ep);
+				})(),
+				workdir: (() => {
+					const img = this.duplicateImageConfig || {};
+					return (c.Config?.WorkingDir && c.Config.WorkingDir !== (img.WorkingDir || '')) ? c.Config.WorkingDir : '';
+				})(),
+				label: (() => {
+					const img = this.duplicateImageConfig?.Labels || {};
+					return Object.entries(c.Config?.Labels || {})
+						.filter(([k, val]) => img[k] !== val)
+						.map(([k, val]) => `${k}=${val}`);
+				})(),
 				cpus: hostConfig.NanoCPUs ? (hostConfig.NanoCPUs / (10 ** 9)).toFixed(3) : '',
 				cpu_shares: hostConfig.CpuShares || '',
 				cpu_period: hostConfig.CpuPeriod || '',
@@ -355,6 +715,14 @@ return dm2.dv.extend({
 				})(),
 				log_driver: hostConfig.LogConfig?.Type || '',
 			};
+
+			/* options under "Advanced" are ignored on save while it is off: switch it on if the copy needs any */
+			const adv = containerData.container;
+			const advancedKeys = ['hostname', 'publish_all', 'device', 'tmpfs', 'sysctl', 'cap_add', 'cap_drop', 'security_opt',
+				'add_host', 'auto_remove', 'cgroupns', 'pid', 'shm_size', 'ulimit', 'mac_address', 'init', 'read_only', 'entrypoint', 'workdir', 'label', 'cpus', 'cpu_period', 'cpu_quota', 'cpu_shares',
+				'memory', 'memory_reservation', 'blkio_weight', 'log_opt', 'log_driver'];
+			const hasValue = (val) => Array.isArray(val) ? val.length > 0 : (val !== '' && val != null && val !== 0 && val !== '0');
+			adv.advanced = advancedKeys.some(k => hasValue(adv[k])) ? 1 : 0;
 		}
 
 		// stuff JSONMap with container config
@@ -368,6 +736,13 @@ return dm2.dv.extend({
 		s.addremove = false;
 
 		let o;
+
+		o = s.option(form.DummyValue, '_import', _('Parse CLI'));
+		o.rmempty = true;
+		o.cfgvalue = () => E('button', {
+			'class': 'cbi-button cbi-button-action',
+			'click': ui.createHandlerFn(view, () => view.showImportDialog(network_list))
+		}, [_('docker run command')]);
 
 		o = s.option(form.Value, 'name', _('Container Name'),
 			_('Name of the container that can be selected during container creation'));
@@ -489,7 +864,8 @@ return dm2.dv.extend({
 						initialOptions = parts[2] || '';
 						// Infer type: tmpfs, volume, image, else bind
 						const isTmpfs = (initialSource === '@tmpfs');
-						const isVolume = (volume_list || []).some(v => v.Name === initialSource || v.Id === initialSource);
+						const isVolume = (volume_list || []).some(v => v.Name === initialSource || v.Id === initialSource)
+							|| (!!initialSource && !initialSource.startsWith('/') && !initialSource.startsWith('@'));
 						const isImage = (initialSource === '@image');
 						initialType = isTmpfs ? 'tmpfs' : (isVolume ? 'volume' : (isImage ? 'image' : 'bind'));
 				}
@@ -841,6 +1217,111 @@ return dm2.dv.extend({
 		o.placeholder='NET_ADMIN';
 		o.depends('advanced', 1);
 
+		o = s.option(form.Value, 'entrypoint', _('Entrypoint(--entrypoint)'),
+			_('Overrides the entrypoint of the image. Use double quotes around arguments that contain spaces'));
+		o.rmempty = true;
+		o.placeholder = '/docker-entrypoint.sh';
+		o.depends('advanced', 1);
+
+		o = s.option(form.Value, 'workdir', _('Working directory(-w)'),
+			_('The working directory inside the container'));
+		o.rmempty = true;
+		o.placeholder = '/app';
+		o.depends('advanced', 1);
+
+		o = s.option(form.DynamicList, 'label', _('Labels(-l)'),
+			_('Metadata labels for the container (format: key=value)'));
+		o.rmempty = true;
+		o.placeholder = 'com.example.group=web';
+		o.depends('advanced', 1);
+
+		o = s.option(form.DynamicList, 'add_host', _('Extra hosts(--add-host)'),
+			_('Add a custom host-to-IP mapping to /etc/hosts (format: host:ip)'));
+		o.rmempty = true;
+		o.placeholder = 'host.docker.internal:host-gateway';
+		o.depends('advanced', 1);
+
+		o = s.option(form.DynamicList, 'cap_drop', _('CAP-DROP(--cap-drop)'),
+			_('A list of kernel capabilities to remove from the container'));
+		o.rmempty = true;
+		o.placeholder = 'MKNOD';
+		o.depends('advanced', 1);
+
+		o = s.option(form.DynamicList, 'security_opt', _('Security options(--security-opt)'),
+			_('Security options for the container'));
+		o.rmempty = true;
+		o.placeholder = 'no-new-privileges';
+		o.depends('advanced', 1);
+
+		o = s.option(form.Flag, 'auto_remove', _('Auto remove(--rm)'),
+			_('Delete the container as soon as it stops. Cannot be combined with a restart policy'));
+		o.rmempty = true;
+		o.disabled = 0;
+		o.enabled = 1;
+		o.default = 0;
+		o.depends('advanced', 1);
+
+		o = s.option(form.ListValue, 'cgroupns', _('Cgroup namespace(--cgroupns)'),
+			_('Cgroup namespace mode of the container. "host" gives access to the cgroup hierarchy of the host'));
+		o.rmempty = true;
+		o.value('', _('Default'));
+		o.value('host', 'host');
+		o.value('private', 'private');
+		o.default = '';
+		o.depends('advanced', 1);
+
+		o = s.option(form.ListValue, 'pid', _('PID namespace(--pid)'),
+			_('"host" shares the process ID namespace of the host with the container'));
+		o.rmempty = true;
+		o.value('', _('Default'));
+		o.value('host', 'host');
+		o.default = '';
+		o.depends('advanced', 1);
+
+		o = s.option(form.Value, 'shm_size', _('Shared memory size(--shm-size)'),
+			_('Size of /dev/shm (format: <number>[<unit>], unit can be b, k, m or g). Docker\'s default is 64m'));
+		o.rmempty = true;
+		o.placeholder = '1g';
+		o.depends('advanced', 1);
+		o.validate = function(section_id, value) {
+			if (!value) return true;
+			return SHM_PATTERN.test(String(value).trim()) ? true
+				: _('Invalid shared memory size "%s": use a number with an optional unit (b, k, m or g).').format(value);
+		};
+
+		o = s.option(form.DynamicList, 'ulimit', _('Ulimits(--ulimit)'),
+			_('Resource limits of the container (format: name=soft[:hard])'));
+		o.rmempty = true;
+		o.placeholder = 'nofile=65536:65536';
+		o.depends('advanced', 1);
+		o.validate = function(section_id, value) {
+			const bad = parseUlimits(value).bad;
+			return bad.length ? _('Invalid ulimit "%s": use name=soft[:hard], for example nofile=65536:65536.').format(bad[0]) : true;
+		};
+
+		o = s.option(form.Value, 'mac_address', _('MAC address(--mac-address)'),
+			_('Fixed MAC address of the container on its network'));
+		o.rmempty = true;
+		o.datatype = 'macaddr';
+		o.placeholder = '02:42:ac:11:00:02';
+		o.depends('advanced', 1);
+
+		o = s.option(form.Flag, 'init', _('Init process(--init)'),
+			_('Run an init process inside the container that forwards signals and reaps zombie processes'));
+		o.rmempty = true;
+		o.disabled = 0;
+		o.enabled = 1;
+		o.default = 0;
+		o.depends('advanced', 1);
+
+		o = s.option(form.Flag, 'read_only', _('Read-only root filesystem(--read-only)'),
+			_('Mount the root filesystem of the container as read-only'));
+		o.rmempty = true;
+		o.disabled = 0;
+		o.enabled = 1;
+		o.default = 0;
+		o.depends('advanced', 1);
+
 		o = s.option(form.Value, 'cpus', _('CPUs'),
 			_('Number of CPUs. Number is a fractional number. 0.000 means no limit'));
 		o.rmempty = true;
@@ -929,6 +1410,82 @@ return dm2.dv.extend({
 
 	},
 
+	showImportDialog(network_list) {
+		const view = this;
+		const input = E('textarea', {
+			'class': 'cbi-input-textarea',
+			'rows': 8,
+			'style': 'width: 100%; font-family: monospace;',
+			'spellcheck': 'false'
+		});
+		const error = E('p', { 'class': 'alert-message warning', 'style': 'display: none;' });
+
+		const doImport = () => {
+			let parsed;
+			try {
+				parsed = parseDockerRunCommand(input.value, {
+					networks: (Array.isArray(network_list) ? network_list : []).map(n => n?.Name).filter(Boolean),
+					rwxToMode: (val) => view.rwxToMode(val),
+					parseMemory: (val) => view.parseMemory(val)
+				});
+			} catch (err) {
+				error.textContent = err?.message || String(err);
+				error.style.display = '';
+				return;
+			}
+			ui.hideModal();
+			view.applyImportedValues(parsed);
+		};
+
+		ui.showModal(_('Import from docker run command'), [
+			E('p', {}, _('Paste a "docker run" or "docker create" command. The values found in it replace the current content of the form.')),
+			input,
+			error,
+			E('div', { 'class': 'right' }, [
+				E('button', { 'class': 'cbi-button', 'click': ui.hideModal }, [_('Cancel')]),
+				' ',
+				E('button', { 'class': 'cbi-button cbi-button-positive', 'click': doImport }, [_('Import')])
+			])
+		]);
+		input.focus();
+	},
+
+	applyImportedValues(parsed) {
+		const view = this;
+		const values = parsed.values;
+		const advancedKeys = ['hostname', 'publish_all', 'device', 'tmpfs', 'sysctl', 'cap_add', 'cap_drop', 'security_opt',
+			'add_host', 'auto_remove', 'cgroupns', 'pid', 'shm_size', 'ulimit', 'mac_address', 'init', 'read_only', 'entrypoint', 'workdir', 'label', 'cpus', 'cpu_period', 'cpu_quota', 'cpu_shares',
+			'memory', 'memory_reservation', 'blkio_weight', 'log_opt', 'log_driver'];
+		const isSet = (val) => Array.isArray(val) ? val.length > 0 : !!val;
+
+		for (const [key, val] of Object.entries(values))
+			view.map.data.set('json', 'container', key, val);
+		view.map.data.set('json', 'container', 'ipv6_lla', '');
+		view.map.data.set('json', 'container', 'advanced', advancedKeys.some(k => isSet(values[k])) ? 1 : 0);
+
+		/* from now on this is a new container, not a copy of an existing one */
+		view.isDuplicate = false;
+
+		return view.map.render().then(() => {
+			const skipped = parsed.ignored || [];
+			const notes = parsed.notes || [];
+			if (!skipped.length && !notes.length) {
+				view.showNotification(_('Import from docker run command'), _('The form was filled in from the command.'), 4000, 'success');
+				return;
+			}
+
+			ui.showModal(_('Import from docker run command'), [
+				E('p', {}, _('The form was filled in from the command. Please check the following points:')),
+				notes.length ? E('ul', {}, notes.map(n => E('li', {}, n))) : '',
+				skipped.length ? E('p', {}, _('Options that this form does not support and that were ignored:')) : '',
+				skipped.length ? E('pre', { 'style': 'white-space: pre-wrap; word-break: break-word;' }, skipped.join('\n')) : '',
+				E('div', { 'class': 'right' }, [
+					E('button', { 'class': 'cbi-button cbi-button-positive', 'click': ui.hideModal }, [_('Close')])
+				])
+			]);
+		});
+	},
+
 	handleSave(ev) {
 		ev?.preventDefault();
 		const view = this; // Capture the view context
@@ -941,6 +1498,20 @@ return dm2.dv.extend({
 		const toBool = (val) => (val === 1 || val === '1' || val === true);
 		const toInt = (val) => val ? Number.parseInt(val) : undefined;
 		const toFloat = (val) => val ? Number.parseFloat(val) : undefined;
+		/* DynamicList values -> trimmed non-empty strings, undefined when there are none */
+		const asList = (val) => {
+			const list = (Array.isArray(val) ? val : (val ? [val] : []))
+				.filter(x => typeof x === 'string' && x.trim().length > 0)
+				.map(x => x.trim());
+			return list.length ? list : undefined;
+		};
+		/* same word splitting as the "Run command" field: double quotes group words */
+		const parseArgs = (str) => {
+			const words = (typeof str === 'string' && str.trim())
+				? (str.match(/(?:[^\s\"]+|\"[^\"]*\")+/g) || []).map(arg => arg.replace(/^\"|\"$/g, ''))
+				: [];
+			return words.length ? words : undefined;
+		};
 
 		return map.parse()
 			.then(() => {
@@ -957,6 +1528,8 @@ return dm2.dv.extend({
 				const tmpfs = get('tmpfs');
 				const sysctl = get('sysctl');
 				const log_opt = get('log_opt');
+				const shmRaw = get('shm_size');
+				const ulimits = parseUlimits(get('ulimit'));
 
 				const createBody = {
 					Hostname: get('hostname'),
@@ -967,12 +1540,25 @@ return dm2.dv.extend({
 					Env: get('env'),
 					Cmd: command ? (command.match(/(?:[^\s"]+|"[^"]*")+/g) || []).map(arg => arg.replace(/^"|"$/g, '')) : null,
 					Image: get('image'),
+					Entrypoint: parseArgs(get('entrypoint')),
+					WorkingDir: get('workdir') || undefined,
+					Labels: Object.keys(listToKv(get('label'))).length ? listToKv(get('label')) : undefined,
 					HostConfig: {
 						CpuShares: toInt(get('cpu_shares')),
 						Memory: toInt(get('memory')),
 						MemoryReservation: toInt(get('memory_reservation')),
 						BlkioWeight: toInt(get('blkio_weight')),
 						CapAdd: get('cap_add'),
+						CapDrop: asList(get('cap_drop')),
+						SecurityOpt: asList(get('security_opt')),
+						ExtraHosts: asList(get('add_host')),
+						AutoRemove: toBool(get('auto_remove')),
+						CgroupnsMode: get('cgroupns') || undefined,
+						PidMode: get('pid') || undefined,
+						ShmSize: (shmRaw && SHM_PATTERN.test(String(shmRaw).trim())) ? view.parseMemory(String(shmRaw).trim()) : undefined,
+						Ulimits: ulimits.list.length ? ulimits.list : undefined,
+						Init: toBool(get('init')) || undefined,
+						ReadonlyRootfs: toBool(get('read_only')) || undefined,
 						CpuPeriod: toInt(get('cpu_period')),
 						CpuQuota: toInt(get('cpu_quota')),
 						NanoCPUs: toFloat(get('cpus')) * (10 ** 9),
@@ -1046,6 +1632,7 @@ return dm2.dv.extend({
 					NetworkingConfig: {
 						EndpointsConfig: { [network]: { 
 							IPAMConfig: { IPv4Address: get('ipv4') || null, IPv6Address: get('ipv6') || null },
+							MacAddress: get('mac_address') || undefined,
 							Aliases: network_aliases ? network_aliases.split(',').map(a => a.trim()).filter(Boolean) : null
 						} },
 					}
@@ -1077,7 +1664,8 @@ return dm2.dv.extend({
 						type = 'image';
 					} else if (source === '@tmpfs') {
 						type = 'tmpfs';
-					} else if (volumeNames.has(source) || volumeIds.has(source)) {
+					} else if (volumeNames.has(source) || volumeIds.has(source) || !source.startsWith('/')) {
+						/* a bind source is always an absolute path: anything else is a (possibly new) named volume */
 						type = 'volume';
 					}
 
@@ -1095,7 +1683,9 @@ return dm2.dv.extend({
 							['rprivate', 'private', 'rshared', 'shared', 'rslave', 'slave'].includes(opt)
 						);
 						if (propagation) bindOptions.Propagation = propagation;
-						if (Object.keys(bindOptions).length > 0) mount.BindOptions = bindOptions;
+						/* like "docker run -v": create the host directory when it does not exist yet */
+						bindOptions.CreateMountpoint = true;
+						mount.BindOptions = bindOptions;
 					} else if (type === 'volume') {
 						const volumeOptions = {};
 						if (options.includes('nocopy')) volumeOptions.NoCopy = true;
@@ -1137,6 +1727,15 @@ return dm2.dv.extend({
 				if (!name)
 					return Promise.reject(new Error(_('No name specified.')));
 
+				if (shmRaw && !SHM_PATTERN.test(String(shmRaw).trim()))
+					return Promise.reject(new Error(_('Invalid shared memory size "%s": use a number with an optional unit (b, k, m or g).').format(shmRaw)));
+
+				if (ulimits.bad.length)
+					return Promise.reject(new Error(_('Invalid ulimit "%s": use name=soft[:hard], for example nofile=65536:65536.').format(ulimits.bad[0])));
+
+				if (toBool(get('auto_remove')) && get('restart_policy') && get('restart_policy') !== 'no')
+					return Promise.reject(new Error(_('Auto remove cannot be combined with a restart policy: set the restart policy to "No".')));
+
 				return { name, createBody, pull };
 			})
 			.then(({ name, createBody, pull }) => dm2.image_list().then(res => {
@@ -1153,7 +1752,7 @@ return dm2.dv.extend({
 				const query = (!image.includes('@') && lastColon > image.lastIndexOf('/'))
 					? { fromImage: image.slice(0, lastColon), tag: image.slice(lastColon + 1) }
 					: { fromImage: image };
-				return pullImageWithProgress(view, query);
+				return view.pullImageWithProgress(query);
 			}).then(pulled => pulled === false ? false : view.executeDockerAction(
 				dm2.container_create,
 				{ query: { name: name }, body: createBody },

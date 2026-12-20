@@ -2682,3 +2682,204 @@ msgstr "如果新容器无法启动，将自动恢复旧容器。"
 
 msgid "Remove the old container after a successful upgrade"
 msgstr "升级成功后删除旧容器"
+
+msgid "The command contains an unterminated quote."
+msgstr "命令中有未闭合的引号。"
+
+msgid "invalid port mapping"
+msgstr "端口映射无效"
+
+msgid "no host port given (a random port cannot be set here, use -P or give a host port)"
+msgstr "未指定主机端口（此处无法设置随机端口，请使用 -P 或指定主机端口）"
+
+msgid "unsupported port range"
+msgstr "不支持的端口范围"
+
+msgid "This is not a \"docker run\" or \"docker create\" command."
+msgstr "这不是 “docker run” 或 “docker create” 命令。"
+
+msgid "Mount source \"%s\" contains a shell variable or substitution and was skipped."
+msgstr "挂载源 “%s” 含有 shell 变量或命令替换，已跳过。"
+
+msgid "Relative host path \"%s\" was skipped: use an absolute path."
+msgstr "相对主机路径 “%s” 已跳过：请使用绝对路径。"
+
+msgid "Anonymous volume \"%s\" was skipped: give it a name or a host path."
+msgstr "匿名数据卷 “%s” 已跳过：请指定卷名或主机路径。"
+
+msgid "The retry count of the restart policy was dropped."
+msgstr "重启策略的重试次数已被忽略。"
+
+msgid "Unknown restart policy \"%s\" was ignored."
+msgstr "未知的重启策略 “%s” 已忽略。"
+
+msgid "Sharing the network of another container is not supported by this form."
+msgstr "此表单不支持共享其他容器的网络。"
+
+msgid "Variable \"%s\" has no value and was skipped."
+msgstr "变量 “%s” 没有值，已跳过。"
+
+msgid "Port mapping \"%s\" was skipped: %s."
+msgstr "端口映射 “%s” 已跳过：%s。"
+
+msgid "A seccomp profile file cannot be read here: \"%s\" was skipped."
+msgstr "此处无法读取 seccomp 配置文件：“%s” 已跳过。"
+
+msgid "Log driver \"%s\" is not available in this form and was ignored."
+msgstr "日志驱动 “%s” 在此表单中不可用，已忽略。"
+
+msgid "Option --%s needs a value."
+msgstr "选项 --%s 需要一个值。"
+
+msgid "Unknown option --%s was ignored."
+msgstr "未知选项 --%s 已忽略。"
+
+msgid "Option -%s needs a value."
+msgstr "选项 -%s 需要一个值。"
+
+msgid "Unknown option -%s was ignored."
+msgstr "未知选项 -%s 已忽略。"
+
+msgid "No image was found in the command."
+msgstr "命令中未找到镜像。"
+
+msgid "The command contains double quotes that this form cannot represent exactly. Please check the \"Run command\" field."
+msgstr "命令中含有此表单无法准确表示的双引号，请检查“运行命令”字段。"
+
+msgid "Network \"%s\" does not exist on this host and was not selected."
+msgstr "此主机上不存在网络 “%s”，未选择该网络。"
+
+msgid "IP addresses and aliases only work with user-defined networks."
+msgstr "IP 地址和别名仅适用于用户自定义网络。"
+
+msgid "The command has no --name: please enter a container name."
+msgstr "命令中没有 --name：请填写容器名称。"
+
+msgid "The command contains shell variables or substitutions ($VAR, $(...)). They are not expanded: please check the values."
+msgstr "命令中含有 shell 变量或命令替换（$VAR、$(...)），不会被展开，请检查相应的值。"
+
+msgid "Mount options that this form does not offer were dropped: %s."
+msgstr "此表单不提供的挂载选项已被丢弃：%s。"
+
+msgid "Parse CLI"
+msgstr "解析 CLI"
+
+msgid "docker run command"
+msgstr "docker run 命令"
+
+msgid "Entrypoint(--entrypoint)"
+msgstr "入口点(--entrypoint)"
+
+msgid "Overrides the entrypoint of the image. Use double quotes around arguments that contain spaces"
+msgstr "覆盖镜像的入口点。含空格的参数请用双引号括起来"
+
+msgid "Working directory(-w)"
+msgstr "工作目录(-w)"
+
+msgid "The working directory inside the container"
+msgstr "容器内的工作目录"
+
+msgid "Labels(-l)"
+msgstr "标签(-l)"
+
+msgid "Metadata labels for the container (format: key=value)"
+msgstr "容器的元数据标签（格式：key=value）"
+
+msgid "Extra hosts(--add-host)"
+msgstr "额外主机(--add-host)"
+
+msgid "Add a custom host-to-IP mapping to /etc/hosts (format: host:ip)"
+msgstr "向 /etc/hosts 添加自定义的主机名到 IP 映射（格式：host:ip）"
+
+msgid "CAP-DROP(--cap-drop)"
+msgstr "移除内核功能(--cap-drop)"
+
+msgid "A list of kernel capabilities to remove from the container"
+msgstr "要从容器中移除的内核功能列表"
+
+msgid "Security options(--security-opt)"
+msgstr "安全选项(--security-opt)"
+
+msgid "Security options for the container"
+msgstr "容器的安全选项"
+
+msgid "Auto remove(--rm)"
+msgstr "自动删除(--rm)"
+
+msgid "Delete the container as soon as it stops. Cannot be combined with a restart policy"
+msgstr "容器一旦停止就自动删除。不能与重启策略同时使用"
+
+msgid "Import from docker run command"
+msgstr "从 docker run 命令导入"
+
+msgid "Paste a \"docker run\" or \"docker create\" command. The values found in it replace the current content of the form."
+msgstr "粘贴 “docker run” 或 “docker create” 命令。命令中的值将替换表单当前的内容。"
+
+msgid "The form was filled in from the command."
+msgstr "已根据命令填写表单。"
+
+msgid "The form was filled in from the command. Please check the following points:"
+msgstr "已根据命令填写表单，请检查以下几点："
+
+msgid "Options that this form does not support and that were ignored:"
+msgstr "此表单不支持而被忽略的选项："
+
+msgid "Auto remove cannot be combined with a restart policy: set the restart policy to \"No\"."
+msgstr "自动删除不能与重启策略同时使用：请将重启策略设为“不”。"
+
+msgid "Cgroup namespace(--cgroupns)"
+msgstr "Cgroup 命名空间(--cgroupns)"
+
+msgid "Cgroup namespace mode of the container. \"host\" gives access to the cgroup hierarchy of the host"
+msgstr "容器的 Cgroup 命名空间模式。“host” 可访问宿主机的 cgroup 层级"
+
+msgid "PID namespace(--pid)"
+msgstr "PID 命名空间(--pid)"
+
+msgid "\"host\" shares the process ID namespace of the host with the container"
+msgstr "“host” 表示与容器共享宿主机的进程 ID 命名空间"
+
+msgid "Cgroup namespace mode \"%s\" is not supported by this form."
+msgstr "此表单不支持 Cgroup 命名空间模式 “%s”。"
+
+msgid "PID namespace mode \"%s\" is not supported by this form: only \"host\" is."
+msgstr "此表单不支持 PID 命名空间模式 “%s”：仅支持 “host”。"
+
+msgid "Default"
+msgstr "默认"
+
+msgid "Shared memory size(--shm-size)"
+msgstr "共享内存大小(--shm-size)"
+
+msgid "Size of /dev/shm (format: <number>[<unit>], unit can be b, k, m or g). Docker's default is 64m"
+msgstr "/dev/shm 的大小（格式：<数字>[<单位>]，单位可为 b、k、m 或 g）。Docker 默认为 64m"
+
+msgid "Invalid shared memory size \"%s\": use a number with an optional unit (b, k, m or g)."
+msgstr "共享内存大小 “%s” 无效：请使用数字加可选单位（b、k、m 或 g）。"
+
+msgid "Ulimits(--ulimit)"
+msgstr "资源限制(--ulimit)"
+
+msgid "Resource limits of the container (format: name=soft[:hard])"
+msgstr "容器的资源限制（格式：name=soft[:hard]）"
+
+msgid "Invalid ulimit \"%s\": use name=soft[:hard], for example nofile=65536:65536."
+msgstr "ulimit “%s” 无效：请使用 name=soft[:hard]，例如 nofile=65536:65536。"
+
+msgid "MAC address(--mac-address)"
+msgstr "MAC 地址(--mac-address)"
+
+msgid "Fixed MAC address of the container on its network"
+msgstr "容器在其网络中使用的固定 MAC 地址"
+
+msgid "Init process(--init)"
+msgstr "初始化进程(--init)"
+
+msgid "Run an init process inside the container that forwards signals and reaps zombie processes"
+msgstr "在容器内运行 init 进程，用于转发信号并回收僵尸进程"
+
+msgid "Read-only root filesystem(--read-only)"
+msgstr "只读根文件系统(--read-only)"
+
+msgid "Mount the root filesystem of the container as read-only"
+msgstr "以只读方式挂载容器的根文件系统"
