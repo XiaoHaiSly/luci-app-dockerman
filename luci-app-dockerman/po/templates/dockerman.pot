@@ -2293,3 +2293,141 @@ msgstr ""
 #: applications/luci-app-dockerman/htdocs/luci-static/resources/view/dockerman/container_new.js:991
 msgid "with warnings"
 msgstr ""
+
+msgid "Pull the image again and re-create the container if a newer image is available"
+msgstr ""
+
+msgid "Upgrade"
+msgstr ""
+
+msgid "No response from Docker"
+msgstr ""
+
+msgid "Inspect container"
+msgstr ""
+
+msgid "The container has no name."
+msgstr ""
+
+msgid "The container is paused. Unpause it before upgrading."
+msgstr ""
+
+msgid "Containers started with --rm cannot be upgraded: they are deleted as soon as they stop."
+msgstr ""
+
+msgid "Containers that use volumes from other containers cannot be upgraded automatically. Use Duplicate/Edit instead."
+msgstr ""
+
+msgid "The container is pinned to an image digest, there is nothing to pull."
+msgstr ""
+
+msgid "The container was created from an image ID, not from a tag, so there is no tag to pull."
+msgstr ""
+
+msgid "Note: the current image could not be inspected, inherited settings are kept as they are."
+msgstr ""
+
+msgid "Pulling image %s ..."
+msgstr ""
+
+msgid "Image pull failed: %s"
+msgstr ""
+
+msgid "unknown error"
+msgstr ""
+
+msgid "Inspect image"
+msgstr ""
+
+msgid "The image is already up to date."
+msgstr ""
+
+msgid "A newer image is available."
+msgstr ""
+
+msgid "Rolling back ..."
+msgstr ""
+
+msgid "Remove new container"
+msgstr ""
+
+msgid "New container removed."
+msgstr ""
+
+msgid "Rename container"
+msgstr ""
+
+msgid "Original container name restored."
+msgstr ""
+
+msgid "Start container"
+msgstr ""
+
+msgid "Original container started again."
+msgstr ""
+
+msgid "Renaming %s to %s ..."
+msgstr ""
+
+msgid "Creating container %s ..."
+msgstr ""
+
+msgid "Create container: no container ID returned."
+msgstr ""
+
+msgid "Connecting network %s ..."
+msgstr ""
+
+msgid "Stopping %s ..."
+msgstr ""
+
+msgid "Stop container"
+msgstr ""
+
+msgid "Starting %s ..."
+msgstr ""
+
+msgid "The new container did not stay up (exit code %s)."
+msgstr ""
+
+msgid "The new container is running."
+msgstr ""
+
+msgid "The container was not running, so the new one is left stopped as well."
+msgstr ""
+
+msgid "Removing %s ..."
+msgstr ""
+
+msgid "Remove container"
+msgstr ""
+
+msgid "Upgrade container"
+msgstr ""
+
+msgid "Upgrading, please keep this page open ..."
+msgstr ""
+
+msgid "Close"
+msgstr ""
+
+msgid "Already up to date. Nothing was changed."
+msgstr ""
+
+msgid "Done."
+msgstr ""
+
+msgid "The container was upgraded."
+msgstr ""
+
+msgid "Upgrade failed: %s"
+msgstr ""
+
+msgid "The image of this container is pulled again. If a newer image is available, the container is re-created from it with the same settings and its volumes, and the old container is replaced."
+msgstr ""
+
+msgid "If the new container does not start, the old one is restored."
+msgstr ""
+
+msgid "Remove the old container after a successful upgrade"
+msgstr ""

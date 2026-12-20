@@ -2544,3 +2544,141 @@ msgstr "为 Docker 设置不走代理的地址列表（可选，英文逗号分�
 
 msgid "Example: *.test.example.com,.example.org,127.0.0.0/8"
 msgstr "示例：*.test.example.com,.example.org,127.0.0.0/8"
+
+msgid "Pull the image again and re-create the container if a newer image is available"
+msgstr "重新拉取镜像，如有新版本则重建容器"
+
+msgid "Upgrade"
+msgstr "升级"
+
+msgid "No response from Docker"
+msgstr "Docker 无响应"
+
+msgid "Inspect container"
+msgstr "检查容器"
+
+msgid "The container has no name."
+msgstr "该容器没有名称。"
+
+msgid "The container is paused. Unpause it before upgrading."
+msgstr "容器已暂停，请先取消暂停再升级。"
+
+msgid "Containers started with --rm cannot be upgraded: they are deleted as soon as they stop."
+msgstr "使用 --rm 启动的容器无法升级：它们一旦停止就会被删除。"
+
+msgid "Containers that use volumes from other containers cannot be upgraded automatically. Use Duplicate/Edit instead."
+msgstr "使用其他容器数据卷（volumes-from）的容器无法自动升级，请改用“复制/编辑”。"
+
+msgid "The container is pinned to an image digest, there is nothing to pull."
+msgstr "该容器固定使用镜像摘要（digest），没有可拉取的更新。"
+
+msgid "The container was created from an image ID, not from a tag, so there is no tag to pull."
+msgstr "该容器是用镜像 ID 而非标签创建的，没有可拉取的标签。"
+
+msgid "Note: the current image could not be inspected, inherited settings are kept as they are."
+msgstr "注意：无法检查当前镜像，从镜像继承的设置将原样保留。"
+
+msgid "Pulling image %s ..."
+msgstr "正在拉取镜像 %s ..."
+
+msgid "Image pull failed: %s"
+msgstr "镜像拉取失败：%s"
+
+msgid "unknown error"
+msgstr "未知错误"
+
+msgid "Inspect image"
+msgstr "检查镜像"
+
+msgid "The image is already up to date."
+msgstr "镜像已是最新。"
+
+msgid "A newer image is available."
+msgstr "发现新版本镜像。"
+
+msgid "Rolling back ..."
+msgstr "正在回滚 ..."
+
+msgid "Remove new container"
+msgstr "删除新容器"
+
+msgid "New container removed."
+msgstr "新容器已删除。"
+
+msgid "Rename container"
+msgstr "重命名容器"
+
+msgid "Original container name restored."
+msgstr "已恢复原容器名称。"
+
+msgid "Start container"
+msgstr "启动容器"
+
+msgid "Original container started again."
+msgstr "原容器已重新启动。"
+
+msgid "Renaming %s to %s ..."
+msgstr "正在将 %s 重命名为 %s ..."
+
+msgid "Creating container %s ..."
+msgstr "正在创建容器 %s ..."
+
+msgid "Create container: no container ID returned."
+msgstr "创建容器：未返回容器 ID。"
+
+msgid "Connecting network %s ..."
+msgstr "正在连接网络 %s ..."
+
+msgid "Stopping %s ..."
+msgstr "正在停止 %s ..."
+
+msgid "Stop container"
+msgstr "停止容器"
+
+msgid "Starting %s ..."
+msgstr "正在启动 %s ..."
+
+msgid "The new container did not stay up (exit code %s)."
+msgstr "新容器未能持续运行（退出码 %s）。"
+
+msgid "The new container is running."
+msgstr "新容器运行正常。"
+
+msgid "The container was not running, so the new one is left stopped as well."
+msgstr "原容器未在运行，因此新容器同样保持停止状态。"
+
+msgid "Removing %s ..."
+msgstr "正在删除 %s ..."
+
+msgid "Remove container"
+msgstr "删除容器"
+
+msgid "Upgrade container"
+msgstr "升级容器"
+
+msgid "Upgrading, please keep this page open ..."
+msgstr "正在升级，请保持此页面打开 ..."
+
+msgid "Close"
+msgstr "关闭"
+
+msgid "Already up to date. Nothing was changed."
+msgstr "已是最新，未做任何更改。"
+
+msgid "Done."
+msgstr "完成。"
+
+msgid "The container was upgraded."
+msgstr "容器已升级。"
+
+msgid "Upgrade failed: %s"
+msgstr "升级失败：%s"
+
+msgid "The image of this container is pulled again. If a newer image is available, the container is re-created from it with the same settings and its volumes, and the old container is replaced."
+msgstr "将重新拉取此容器的镜像。如果有新版本，则使用相同的设置和数据卷基于新镜像重建容器，并替换旧容器。"
+
+msgid "If the new container does not start, the old one is restored."
+msgstr "如果新容器无法启动，将自动恢复旧容器。"
+
+msgid "Remove the old container after a successful upgrade"
+msgstr "升级成功后删除旧容器"

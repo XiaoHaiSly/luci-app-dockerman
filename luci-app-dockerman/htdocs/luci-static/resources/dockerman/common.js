@@ -1005,6 +1005,177 @@ const dv = view.extend({
 	},
 
 	/**
+	 * Pull an image inside a modal with an overall progress bar.
+	 * Streams the pull so progress arrives live and no rpc timeout applies.
+	 * @param {Object} query - { fromImage, tag? } for POST /images/create
+	 * @param {Object} [options={}]
+	 * @param {Function} [options.onError] - receives the error text; when given, no error notification is shown
+	 * @returns {Promise<boolean>} - true when the pull completed without error
+	 */
+	async pullImageWithProgress(query, options = {}) {
+		const view = this;
+		const title = Types['image'].sub['pull'].i18n;
+		const imageName = query.tag ? `${query.fromImage}:${query.tag}` : query.fromImage;
+		const layers = {};
+		let errorMsg = null;
+		let percent = 0;
+
+		const fmtSize = (n) => {
+			if (!(n > 0)) return '0 B';
+			const u = ['B', 'KB', 'MB', 'GB', 'TB'];
+			const i = Math.min(Math.floor(Math.log(n) / Math.log(1024)), u.length - 1);
+			return (n / Math.pow(1024, i)).toFixed(i ? 1 : 0) + ' ' + u[i];
+		};
+
+		const statusTxt = E('p', {}, imageName);
+		const percentTxt = E('p', {}, '0%');
+		const bar = E('div', { 'style': 'width:0%; background-color:#0066cc; height:20px; border-radius:3px; transition:width 0.3s ease;' });
+
+		ui.showModal(title, [
+			statusTxt,
+			percentTxt,
+			E('div', { 'class': 'cbi-progressbar', 'style': 'margin:10px 0; background-color:#e0e0e0; border-radius:3px; overflow:hidden;' }, bar)
+		]);
+
+		/* every layer counts: download is the first half, extraction the second */
+		const layerStates = /^(Pulling fs layer|Waiting|Downloading|Download complete|Verifying Checksum|Extracting|Pull complete|Already exists)/;
+
+		const onChunk = (chunk) => {
+			if (chunk?.error) {
+				errorMsg = chunk.error;
+				return;
+			}
+			if (chunk?.raw) {
+				statusTxt.textContent = chunk.raw;
+				return;
+			}
+			if (!chunk?.status)
+				return;
+
+			const d = chunk.progressDetail;
+			const frac = (d?.total > 0) ? Math.min(1, (d.current || 0) / d.total) : 0;
+
+			if (chunk.id && layerStates.test(chunk.status)) {
+				const l = layers[chunk.id] || (layers[chunk.id] = { p: 0, total: 0 });
+				if (d?.total > 0)
+					l.total = d.total;
+
+				if (/^(Pull complete|Already exists)/.test(chunk.status))
+					l.p = 1;
+				else if (/^Extracting/.test(chunk.status))
+					l.p = Math.max(l.p, 0.5 + 0.5 * frac);
+				else if (/^(Download complete|Verifying Checksum)/.test(chunk.status))
+					l.p = Math.max(l.p, 0.5);
+				else if (/^Downloading/.test(chunk.status))
+					l.p = Math.max(l.p, 0.5 * frac);
+			}
+
+			/* layers whose size is not known yet are weighted like the average known one */
+			const all = Object.values(layers);
+			const known = all.filter(l => l.total > 0);
+			const avg = known.length ? known.reduce((a, l) => a + l.total, 0) / known.length : 1;
+			let sum = 0, weight = 0, done = 0;
+			for (const l of all) {
+				const w = l.total > 0 ? l.total : avg;
+				sum += w * l.p;
+				weight += w;
+				if (l.p >= 1) done++;
+			}
+			if (weight > 0)
+				percent = Math.max(percent, Math.min(100, Math.floor(sum / weight * 100)));
+
+			if (/^(Digest|Status):/.test(chunk.status) && !errorMsg)
+				percent = 100;
+
+			statusTxt.textContent = (all.length ? `${done}/${all.length}  ` : '') +
+				(chunk.id ? `${chunk.id}: ` : '') + chunk.status +
+				(d?.total > 0 ? ` (${fmtSize(d.current || 0)} / ${fmtSize(d.total)})` : '');
+			bar.style.width = percent + '%';
+			percentTxt.textContent = percent + '%';
+		};
+
+		try {
+			const params = await view.getRegistryAuth({ query }, title);
+			const [apiOk, apiHost] = await apiReady.catch(() => [false, null]);
+
+			const parts = [];
+			for (const [k, v] of Object.entries(params.query || {}))
+				if (k != null && v != null && v !== '')
+					parts.push(`${k}=${v}`);
+			const qs = parts.length ? '?' + parts.join('&') : '';
+
+			/* same transport as the images page: a streaming XHR, so progress arrives live and there is no rpc timeout */
+			const destUrl = (apiOk && apiHost)
+				? `${apiHost}/images/create${qs}`
+				: `${view.dockerman_url}/images/create${qs}`;
+
+			await new Promise((resolve) => {
+				const xhr = new XMLHttpRequest();
+				xhr.timeout = 0;
+
+				let seen = 0, buf = '';
+				const feed = (flush) => {
+					buf += xhr.responseText.slice(seen);
+					seen = xhr.responseText.length;
+					const lines = buf.split('\n');
+					buf = flush ? '' : lines.pop();
+					for (const line of lines) {
+						if (!line.trim()) continue;
+						try {
+							onChunk(JSON.parse(line));
+						} catch (e) {
+							onChunk({ raw: line });
+						}
+					}
+				};
+
+				xhr.onprogress = () => feed(false);
+
+				xhr.addEventListener('load', () => {
+					feed(true);
+					if (xhr.status < 200 || xhr.status >= 300) {
+						let msg = xhr.responseText || `HTTP ${xhr.status}`;
+						try {
+							const j = JSON.parse(xhr.responseText);
+							msg = j.error || j.message || msg;
+						} catch (e) {}
+						errorMsg = errorMsg || msg;
+					}
+					resolve();
+				});
+				xhr.addEventListener('error', () => {
+					errorMsg = errorMsg || _('Network error');
+					resolve();
+				});
+				xhr.addEventListener('abort', () => resolve());
+
+				const formData = new FormData();
+				formData.append('token', L.env.token);
+				xhr.open('POST', destUrl);
+				xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+				for (const [name, value] of Object.entries(params.headers || {})) {
+					xhr.setRequestHeader(name, value);
+					formData.append(name, value);
+				}
+				destUrl.includes(L.env.scriptname) ? xhr.send(formData) : xhr.send();
+			});
+		} catch (err) {
+			errorMsg = err?.message || String(err);
+		}
+
+		ui.hideModal();
+
+		if (errorMsg) {
+			if (typeof options.onError === 'function')
+				options.onError(errorMsg);
+			else
+				view.showNotification(title, errorMsg, 7000, 'error');
+			return false;
+		}
+		return true;
+	},
+
+	/**
 	 * Flexible file/URI transfer with progress tracking and API preference
 	 * @param {Object} options - Upload configuration
 	 * @param {string} [options.method] - method to use: POST, PUT, etc

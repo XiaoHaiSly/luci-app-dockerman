@@ -407,6 +407,17 @@ return dm2.dv.extend({
 		}, [_('Duplicate/Edit')]);
 		buttonContainer.appendChild(duplicateBtn);
 
+		// Upgrade button
+		const upgradeBtn = E('button', {
+			'class': 'cbi-button cbi-button-action',
+			'title': _('Pull the image again and re-create the container if a newer image is available'),
+			'click': (ev) => {
+				ev.preventDefault();
+				this.handleUpgrade(this_container);
+			}
+		}, [_('Upgrade')]);
+		buttonContainer.appendChild(upgradeBtn);
+
 		// Export button
 		const exportBtn = E('button', {
 			'class': 'cbi-button cbi-button-reload',
@@ -1798,6 +1809,371 @@ return dm2.dv.extend({
 		}
 
 		this.showNotification(_('Info'), _('Console disconnected'), 3000, 'info');
+	},
+
+	/* ---------------------------------------------------------------------
+	 * Upgrade: pull the image of a container again and, if a newer image
+	 * arrived, re-create the container from it with the same settings.
+	 * ------------------------------------------------------------------ */
+
+	/**
+	 * Build the request for POST /containers/create (plus the networks that
+	 * have to be connected afterwards) out of an inspected container.
+	 *
+	 * Values that the old image merely contributed (cmd, entrypoint, env,
+	 * labels, ports, ...) are stripped, so the defaults of the *new* image
+	 * apply; everything the user set is carried over.
+	 *
+	 * @param {Object} info - GET /containers/{id}/json
+	 * @param {Object|null} imageConfig - Config of the image the container currently uses
+	 * @param {string} imageRef - image reference to create the new container from
+	 * @returns {{body: Object, extraNetworks: Array}}
+	 */
+	buildUpgradeSpec(info, imageConfig, imageRef) {
+		const clone = (o) => (o == null) ? o : JSON.parse(JSON.stringify(o));
+		const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+		const cfg = clone(info.Config) || {};
+		const host = clone(info.HostConfig) || {};
+		const img = imageConfig || {};
+		const shortId = (info.Id || '').substring(0, 12);
+		const netMode = host.NetworkMode || '';
+		const sharedNs = netMode === 'host' || netMode.startsWith('container:');
+		const specialNet = sharedNs || netMode === 'none';
+
+		/* 1. do not freeze what the old image contributed */
+		if (imageConfig) {
+			if (same(cfg.Entrypoint, img.Entrypoint)) {
+				delete cfg.Entrypoint;
+				/* a Cmd only counts as "inherited" while the Entrypoint is inherited too */
+				if (same(cfg.Cmd, img.Cmd))
+					delete cfg.Cmd;
+			}
+			if ((cfg.User || '') === (img.User || '')) delete cfg.User;
+			if ((cfg.WorkingDir || '') === (img.WorkingDir || '')) delete cfg.WorkingDir;
+			if (same(cfg.Healthcheck, img.Healthcheck)) delete cfg.Healthcheck;
+			if ((cfg.StopSignal || '') === (img.StopSignal || '')) delete cfg.StopSignal;
+			if (same(cfg.Shell, img.Shell)) delete cfg.Shell;
+
+			if (Array.isArray(cfg.Env) && Array.isArray(img.Env))
+				cfg.Env = cfg.Env.filter(e => !img.Env.includes(e));
+
+			for (const k of Object.keys(img.Labels || {}))
+				if (cfg.Labels && cfg.Labels[k] === img.Labels[k])
+					delete cfg.Labels[k];
+
+			/* published ports stay in HostConfig.PortBindings, which exposes them again */
+			for (const k of Object.keys(img.ExposedPorts || {}))
+				if (cfg.ExposedPorts)
+					delete cfg.ExposedPorts[k];
+		}
+
+		/* 2. fields that must not be sent back */
+		delete cfg.OnBuild;
+		delete cfg.ArgsEscaped;
+		delete cfg.MacAddress; // API >= 1.52 only accepts it per endpoint
+		delete host.ContainerIDFile;
+		cfg.Image = imageRef;
+
+		/* the default hostname is the old container id: let the new one get its own */
+		if (sharedNs || cfg.Hostname === shortId)
+			delete cfg.Hostname;
+		if (sharedNs)
+			delete cfg.Domainname;
+
+		/* 3. keep the data: mount every volume of the old container again
+		(named and anonymous), unless HostConfig already mounts that path */
+		const taken = new Set();
+		for (const b of (host.Binds || [])) {
+			const parts = String(b).split(':');
+			if (parts.length >= 2) taken.add(parts[1]);
+		}
+		for (const m of (host.Mounts || []))
+			if (m?.Target) taken.add(m.Target);
+		for (const t of Object.keys(host.Tmpfs || {}))
+			taken.add(t);
+
+		const volumeMounts = [];
+		for (const m of (info.Mounts || [])) {
+			if (m?.Type !== 'volume' || !m.Name || !m.Destination || taken.has(m.Destination))
+				continue;
+			taken.add(m.Destination);
+			volumeMounts.push({ Type: 'volume', Source: m.Name, Target: m.Destination, ReadOnly: m.RW === false });
+			if (cfg.Volumes)
+				delete cfg.Volumes[m.Destination];
+		}
+		if (volumeMounts.length)
+			host.Mounts = [...(host.Mounts || []), ...volumeMounts];
+
+		/* the declared volumes of the old image are re-declared by the new image */
+		if (imageConfig && cfg.Volumes)
+			for (const k of Object.keys(img.Volumes || {}))
+				delete cfg.Volumes[k];
+
+		/* 4. networks: the primary one is part of the create request,
+		the others are connected afterwards (older APIs accept only one) */
+		const nets = clone(info.NetworkSettings?.Networks) || {};
+		const names = Object.keys(nets);
+		const endpoint = (n) => {
+			const ep = {};
+			const ipam = n?.IPAMConfig;
+			if (ipam && (ipam.IPv4Address || ipam.IPv6Address || (ipam.LinkLocalIPs || []).length))
+				ep.IPAMConfig = clone(ipam);
+			if ((n?.Links || []).length)
+				ep.Links = n.Links;
+			const aliases = (n?.Aliases || []).filter(a => a !== shortId);
+			if (aliases.length)
+				ep.Aliases = aliases;
+			if (n?.DriverOpts && Object.keys(n.DriverOpts).length)
+				ep.DriverOpts = clone(n.DriverOpts);
+			return ep;
+		};
+
+		let primary = null;
+		const extraNetworks = [];
+		if (!specialNet) {
+			primary = names.find(n => n === netMode)
+				|| names.find(n => nets[n]?.NetworkID === netMode)
+				|| ((netMode === 'default' || netMode === '') ? names.find(n => n === 'bridge') : null)
+				|| names[0]
+				|| null;
+			for (const n of names)
+				if (n !== primary)
+					extraNetworks.push({ id: nets[n]?.NetworkID || n, name: n, endpoint: endpoint(nets[n]) });
+			if (primary && primary !== 'bridge')
+				host.NetworkMode = primary;
+		}
+
+		const body = Object.assign({}, cfg, { HostConfig: host });
+		if (primary) {
+			const ep = endpoint(nets[primary]);
+			if (Object.keys(ep).length)
+				body.NetworkingConfig = { EndpointsConfig: { [primary]: ep } };
+		}
+
+		return { body, extraNetworks };
+	},
+
+	/**
+	 * Run the whole upgrade. Resolves with { upToDate: true } when the image did
+	 * not change, or { newId, oldName, oldRemoved } after a successful upgrade.
+	 * On any failure after the old container was touched, the old container is
+	 * restored (name, running state) and the original error is re-thrown.
+	 *
+	 * @param {string} containerId
+	 * @param {Object} opts
+	 * @param {boolean} opts.removeOld - delete the replaced container afterwards
+	 * @param {Function} opts.log - receives progress lines
+	 * @param {Function} opts.reshow - re-opens the progress dialog (the pull shows its own)
+	 */
+	async runUpgrade(containerId, opts) {
+		const view = this;
+		const log = opts.log || (() => {});
+		const reshow = opts.reshow || (() => {});
+		const pause = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+		/* unwrap a docker response or throw a readable error */
+		const need = (res, what, allow304 = false) => {
+			if (res && ((res.code >= 200 && res.code < 300) || (allow304 && res.code === 304)))
+				return res.body;
+			throw new Error(`${what}: ${res?.body?.message || (res?.code ? 'HTTP ' + res.code : _('No response from Docker'))}`);
+		};
+
+		/* ---- pre-flight: nothing has been changed yet ---- */
+		const info = need(await dm2.container_inspect({ id: containerId }), _('Inspect container'));
+		const name = (info.Name || '').replace(/^\//, '');
+		const wasRunning = info.State?.Running === true;
+		const ref = info.Config?.Image || '';
+
+		if (!name)
+			throw new Error(_('The container has no name.'));
+		if (info.State?.Paused)
+			throw new Error(_('The container is paused. Unpause it before upgrading.'));
+		if (info.HostConfig?.AutoRemove)
+			throw new Error(_('Containers started with --rm cannot be upgraded: they are deleted as soon as they stop.'));
+		if ((info.HostConfig?.VolumesFrom || []).length)
+			throw new Error(_('Containers that use volumes from other containers cannot be upgraded automatically. Use Duplicate/Edit instead.'));
+		if (!ref || ref.includes('@'))
+			throw new Error(_('The container is pinned to an image digest, there is nothing to pull.'));
+		if (/^(sha256:)?[0-9a-f]{12,64}$/.test(ref))
+			throw new Error(_('The container was created from an image ID, not from a tag, so there is no tag to pull.'));
+
+		const lastColon = ref.lastIndexOf(':');
+		const query = lastColon > ref.lastIndexOf('/')
+			? { fromImage: ref.slice(0, lastColon), tag: ref.slice(lastColon + 1) }
+			: { fromImage: ref, tag: 'latest' };
+
+		/* the config of the image in use tells which settings were only inherited from it */
+		let oldImageConfig = null;
+		let oldImageId = info.Image;
+		const oldImageRes = await dm2.image_inspect({ id: info.Image });
+		if (oldImageRes?.code === 200) {
+			oldImageConfig = oldImageRes.body?.Config || null;
+			/* compare image ids as the image API reports them (the container may store a different digest form) */
+			oldImageId = oldImageRes.body?.Id || oldImageId;
+		} else
+			log(_('Note: the current image could not be inspected, inherited settings are kept as they are.'));
+
+		/* ---- pull ---- */
+		log(_('Pulling image %s ...').format(ref));
+		let pullError = null;
+		const pulled = await view.pullImageWithProgress(query, { onError: (msg) => { pullError = msg; } });
+		reshow();
+		if (!pulled)
+			throw new Error(_('Image pull failed: %s').format(pullError || _('unknown error')));
+
+		const newImage = need(await dm2.image_inspect({ id: ref }), _('Inspect image'));
+		if (newImage.Id === oldImageId) {
+			log(_('The image is already up to date.'));
+			return { upToDate: true };
+		}
+		log(_('A newer image is available.'));
+
+		/* ---- point of no return: from here on every failure rolls back ---- */
+		const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+		const oldName = `${name}_old_${stamp}`;
+		let newId = null;
+
+		const rollback = async () => {
+			log(_('Rolling back ...'));
+			if (newId) {
+				try {
+					need(await dm2.container_remove({ id: newId, query: { force: true, v: true } }), _('Remove new container'));
+					log(_('New container removed.'));
+				} catch (e) {
+					log(e.message);
+				}
+			}
+			try {
+				need(await dm2.container_rename({ id: containerId, query: { name: name } }), _('Rename container'));
+				log(_('Original container name restored.'));
+			} catch (e) {
+				log(e.message);
+			}
+			if (wasRunning) {
+				try {
+					need(await dm2.container_start({ id: containerId, query: {} }), _('Start container'), true);
+					log(_('Original container started again.'));
+				} catch (e) {
+					log(e.message);
+				}
+			}
+		};
+
+		log(_('Renaming %s to %s ...').format(name, oldName));
+		need(await dm2.container_rename({ id: containerId, query: { name: oldName } }), _('Rename container'));
+
+		try {
+			const spec = view.buildUpgradeSpec(info, oldImageConfig, ref);
+
+			log(_('Creating container %s ...').format(name));
+			const created = need(await dm2.container_create({ query: { name: name }, body: spec.body }), _('Create container'));
+			newId = created?.Id;
+			if (!newId)
+				throw new Error(_('Create container: no container ID returned.'));
+			for (const w of (created.Warnings || []))
+				log(`${_('Warning')}: ${w}`);
+
+			for (const net of spec.extraNetworks) {
+				log(_('Connecting network %s ...').format(net.name));
+				need(await dm2.network_connect({ id: net.id, body: { Container: newId, EndpointConfig: net.endpoint } }), _('Connect network'));
+			}
+
+			if (wasRunning) {
+				log(_('Stopping %s ...').format(oldName));
+				need(await dm2.container_stop({ id: containerId, query: {} }), _('Stop container'), true);
+
+				log(_('Starting %s ...').format(name));
+				need(await dm2.container_start({ id: newId, query: {} }), _('Start container'), true);
+
+				/* give the new container a moment: a crash loop means the new image does not work with this setup */
+				await pause(3000);
+				const check = need(await dm2.container_inspect({ id: newId }), _('Inspect container'));
+				if (!check.State?.Running || check.State?.Restarting)
+					throw new Error(_('The new container did not stay up (exit code %s).').format(check.State?.ExitCode ?? '?'));
+				log(_('The new container is running.'));
+			} else {
+				log(_('The container was not running, so the new one is left stopped as well.'));
+			}
+		} catch (err) {
+			await rollback();
+			throw err;
+		}
+
+		/* ---- success: tidy up ---- */
+		let oldRemoved = false;
+		if (opts.removeOld) {
+			log(_('Removing %s ...').format(oldName));
+			try {
+				need(await dm2.container_remove({ id: containerId, query: { force: false, v: false } }), _('Remove container'));
+				oldRemoved = true;
+			} catch (e) {
+				log(e.message);
+			}
+		}
+
+		return { newId, oldName, oldRemoved };
+	},
+
+	handleUpgrade(this_container) {
+		const view = this;
+		const containerId = this_container.Id;
+		const title = _('Upgrade container');
+		const removeOld = E('input', { 'type': 'checkbox', 'id': 'upgrade-remove-old', 'checked': 'checked' });
+
+		const logEl = E('pre', {
+			'style': 'max-height: 16em; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 0.9em;'
+		});
+		const log = (line) => {
+			logEl.appendChild(document.createTextNode(String(line) + '\n'));
+			logEl.scrollTop = logEl.scrollHeight;
+		};
+
+		const showWorking = () => ui.showModal(title, [
+			E('p', { 'class': 'spinning' }, _('Upgrading, please keep this page open ...')),
+			logEl
+		]);
+
+		const showResult = (message, isError, onClose) => ui.showModal(title, [
+			E('p', isError ? { 'class': 'alert-message warning' } : {}, message),
+			logEl,
+			E('div', { 'class': 'right' }, [
+				E('button', {
+					'class': 'cbi-button cbi-button-positive',
+					'click': () => { ui.hideModal(); onClose?.(); }
+				}, [_('Close')])
+			])
+		]);
+
+		const start = () => {
+			const removeOldChecked = removeOld.checked;
+			showWorking();
+			view.runUpgrade(containerId, { removeOld: removeOldChecked, log, reshow: showWorking })
+				.then(result => {
+					if (result?.upToDate) {
+						showResult(_('Already up to date. Nothing was changed.'), false);
+						return;
+					}
+					log(_('Done.'));
+					showResult(_('The container was upgraded.'), false,
+						() => { window.location.href = `${view.dockerman_url}/container/${result.newId}`; });
+				})
+				.catch(err => {
+					log(err?.message || String(err));
+					showResult(_('Upgrade failed: %s').format(err?.message || String(err)), true,
+						() => window.location.reload());
+				});
+		};
+
+		ui.showModal(title, [
+			E('p', {}, _('The image of this container is pulled again. If a newer image is available, the container is re-created from it with the same settings and its volumes, and the old container is replaced.')),
+			E('p', {}, _('If the new container does not start, the old one is restored.')),
+			E('label', { 'for': 'upgrade-remove-old' }, [removeOld, ' ', _('Remove the old container after a successful upgrade')]),
+			E('div', { 'class': 'right' }, [
+				E('button', { 'class': 'cbi-button', 'click': ui.hideModal }, [_('Cancel')]),
+				' ',
+				E('button', { 'class': 'cbi-button cbi-button-positive', 'click': start }, [_('Upgrade')])
+			])
+		]);
 	},
 
 	executeAction(ev, action, container_id) {
