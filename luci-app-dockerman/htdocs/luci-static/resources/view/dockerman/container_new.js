@@ -762,8 +762,6 @@ return dm2.dv.extend({
 
 		o = s.option(form.Value, 'image', _('Docker Image'));
 		o.rmempty = true;
-		o.placeholder = _('-- Please choose --');
-		o.custom_placeholder = _('-- custom --');
 		for (const image of image_list) {
 			if (image?.RepoTags?.[0])
 				o.value(image.RepoTags[0], image.RepoTags[0]);
