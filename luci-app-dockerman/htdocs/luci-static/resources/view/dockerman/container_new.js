@@ -1527,6 +1527,8 @@ return dm2.dv.extend({
 				const sysctl = get('sysctl');
 				const log_opt = get('log_opt');
 				const shmRaw = get('shm_size');
+				/* an imported value is still "512m": the field's write() only runs when it is edited */
+				const memRaw = String(get('memory') || '').trim();
 				const ulimits = parseUlimits(get('ulimit'));
 
 				const createBody = {
@@ -1543,7 +1545,7 @@ return dm2.dv.extend({
 					Labels: Object.keys(listToKv(get('label'))).length ? listToKv(get('label')) : undefined,
 					HostConfig: {
 						CpuShares: toInt(get('cpu_shares')),
-						Memory: toInt(get('memory')),
+						Memory: (memRaw && SHM_PATTERN.test(memRaw)) ? Math.floor(view.parseMemory(memRaw)) : undefined,
 						MemoryReservation: toInt(get('memory_reservation')),
 						BlkioWeight: toInt(get('blkio_weight')),
 						CapAdd: get('cap_add'),
@@ -1578,7 +1580,7 @@ return dm2.dv.extend({
 							Config: listToKv(log_opt)
 						} : undefined),
 						NetworkMode: network,
-						PortBindings: publish ? Object.fromEntries(
+						PortBindings: publish ? (
 							(Array.isArray(publish) ? publish : [publish])
 							.filter(p => p && typeof p === 'string' && p.trim().length > 0)
 							.map(p => {
@@ -1610,6 +1612,11 @@ return dm2.dv.extend({
 								}
 								return null;
 							}).filter(Boolean)
+							/* one container port can have several host bindings: collect them all */
+							.reduce((all, [port, bindings]) => {
+								all[port] = (all[port] || []).concat(bindings);
+								return all;
+							}, {})
 						) : undefined,
 						Mounts: undefined,
 						Links: get('link'),
@@ -1727,6 +1734,9 @@ return dm2.dv.extend({
 
 				if (shmRaw && !SHM_PATTERN.test(String(shmRaw).trim()))
 					return Promise.reject(new Error(_('Invalid shared memory size "%s": use a number with an optional unit (b, k, m or g).').format(shmRaw)));
+
+				if (memRaw && !SHM_PATTERN.test(memRaw))
+					return Promise.reject(new Error(_('Invalid memory size "%s": use a number with an optional unit (b, k, m or g).').format(memRaw)));
 
 				if (ulimits.bad.length)
 					return Promise.reject(new Error(_('Invalid ulimit "%s": use name=soft[:hard], for example nofile=65536:65536.').format(ulimits.bad[0])));

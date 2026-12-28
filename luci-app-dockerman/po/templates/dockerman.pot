@@ -2603,6 +2603,9 @@ msgstr ""
 msgid "Size of /dev/shm (format: <number>[<unit>], unit can be b, k, m or g). Docker's default is 64m"
 msgstr ""
 
+msgid "Invalid memory size \"%s\": use a number with an optional unit (b, k, m or g)."
+msgstr ""
+
 msgid "Invalid shared memory size \"%s\": use a number with an optional unit (b, k, m or g)."
 msgstr ""
 

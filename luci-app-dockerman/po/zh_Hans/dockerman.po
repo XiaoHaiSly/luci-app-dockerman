@@ -2854,6 +2854,9 @@ msgstr "共享内存大小(--shm-size)"
 msgid "Size of /dev/shm (format: <number>[<unit>], unit can be b, k, m or g). Docker's default is 64m"
 msgstr "/dev/shm 的大小（格式：<数字>[<单位>]，单位可为 b、k、m 或 g）。Docker 默认为 64m"
 
+msgid "Invalid memory size \"%s\": use a number with an optional unit (b, k, m or g)."
+msgstr "内存大小 “%s” 无效：请使用数字加可选单位（b、k、m 或 g）。"
+
 msgid "Invalid shared memory size \"%s\": use a number with an optional unit (b, k, m or g)."
 msgstr "共享内存大小 “%s” 无效：请使用数字加可选单位（b、k、m 或 g）。"
 
